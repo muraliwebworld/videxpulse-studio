@@ -14,7 +14,7 @@ Adaptive AI workflow automation workspace for solo creators and developers. Inst
 
 | Layer | Technology | Status |
 | --- | --- | --- |
-| **Framework & UI** | Next.js 14 (App Router) + TypeScript + Tailwind CSS | Week 1 ✅ |
+| **Framework & UI** | Next.js 16 (App Router) + React 19 + TypeScript + Tailwind CSS v4 | Week 1 ✅ |
 | **Visual Canvas** | React Flow (`@xyflow/react`) + Custom Nodes | Week 1 ✅ |
 | **Auth** | Better-Auth (Drizzle adapter, email/password) | Week 1 ✅ |
 | **Database & Vector Memory** | Self-hosted Docker PostgreSQL (`pgvector/pgvector:pg16`) + Drizzle ORM (`node-postgres`) | Week 1 ✅ |
@@ -132,7 +132,7 @@ Repository: `https://github.com/muraliwebworld/videxpulse-studio`
 2. Select **`muraliwebworld/videxpulse-studio`** and branch **`main`**.
 3. Configure build settings (Nixpacks):
    - **Build Pack:** `Nixpacks`
-   - **Node Version:** `18` or `20` (recommended: `20` in production via `NIXPACKS_NODE_VERSION=20`)
+   - **Node Version:** `26.15.1` (LTS "Lithium") — set via `NIXPACKS_NODE_VERSION=26.15.1` (also defined in `.nvmrc` and `package.json` `engines`)
    - **Install Command:** `npm ci`
    - **Build Command:** `npm run build`
    - **Start Command:** `npm run start`
@@ -145,7 +145,7 @@ In your app's **Environment Variables** tab, add:
 - `BETTER_AUTH_SECRET` = *(output of `openssl rand -base64 32`)*
 - `BETTER_AUTH_URL` = `https://studio.yourdomain.com`
 - `NEXT_PUBLIC_APP_URL` = `https://studio.yourdomain.com` *(mark available at **Build Time** so the browser client picks it up)*
-- `NIXPACKS_NODE_VERSION` = `20` *(optional, recommended)*
+- `NIXPACKS_NODE_VERSION` = `26.15.1` *(matches `.nvmrc` and `package.json` `engines`)*
 
 ### 4. Deploy & Push Schema
 1. Click **Deploy** in Coolify and wait for the build to complete.
@@ -154,8 +154,6 @@ In your app's **Environment Variables** tab, add:
    npx drizzle-kit push --force
    ```
 3. Visit `https://studio.yourdomain.com/sign-in` to verify Better-Auth registration and workflow persistence.
-
-> **Security Note:** Before public production launch, upgrade `next` from `14.2.21` to a patched 14.2.x release (or Next 15 on Node 20+) to clear the upstream security advisory reported by `npm install`.
 
 ---
 

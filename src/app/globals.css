@@ -1,8 +1,11 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
-
+@import "tailwindcss";
 @import "@xyflow/react/dist/style.css";
+
+@theme inline {
+  --color-canvas: #0a0d14;
+  --color-panel: #111622;
+  --color-border: #222b3d;
+}
 
 html,
 body {

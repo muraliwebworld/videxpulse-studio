@@ -7,9 +7,11 @@ import { WorkflowCanvas } from "@/components/studio/workflow-canvas";
 export default async function StudioPage({
   params,
 }: {
-  params: { id: string };
+  params: Promise<{ id: string }>;
 }) {
-  if (params.id === "demo") {
+  const { id } = await params;
+
+  if (id === "demo") {
     return (
       <WorkflowCanvas
         workflowId="demo"
@@ -25,7 +27,7 @@ export default async function StudioPage({
     redirect("/sign-in");
   }
 
-  const workflow = await getWorkflow(params.id);
+  const workflow = await getWorkflow(id);
   if (!workflow) {
     notFound();
   }

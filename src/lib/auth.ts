@@ -30,7 +30,7 @@ export async function getSession() {
   }
   const auth = getAuth();
   return auth.api.getSession({
-    headers: headers(),
+    headers: await headers(),
   });
 }
 
