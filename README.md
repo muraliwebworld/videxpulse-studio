@@ -122,17 +122,17 @@ Repository: `https://github.com/muraliwebworld/videxpulse-studio`
 1. In your Coolify project, click **+ New → Database → PostgreSQL**.
 2. Set the Docker image to **`pgvector/pgvector:pg18`** (so the `pgvector` extension is pre-installed).
 3. Start the database and copy the **Internal Database URL** (e.g., `postgresql://postgres:PASSWORD@<service-name>:5432/postgres`).
-4. Open the database terminal / SQL console in Coolify once and enable `pgvector`:
-   ```sql
-   CREATE EXTENSION IF NOT EXISTS vector;
+4. Open the database **Terminal** in Coolify once and enable `pgvector`:
+   ```bash
+   psql -U postgres -d postgres -c "CREATE EXTENSION IF NOT EXISTS vector;"
    ```
 
 ### 2. Create the Next.js Application in Coolify
 1. In the same Coolify project, click **+ New → Public/Private Repository → GitHub**.
 2. Select **`muraliwebworld/videxpulse-studio`** and branch **`main`**.
-3. Configure build settings (Nixpacks):
-   - **Build Pack:** `Nixpacks`
-   - **Node Version:** `26.15.1` (LTS "Lithium") — set via `NIXPACKS_NODE_VERSION=26.15.1` (also defined in `.nvmrc` and `package.json` `engines`)
+3. Configure build settings (**Railpack**):
+   - **Build Pack:** `Railpack` *(replaces deprecated Nixpacks)*
+   - **Node Version:** `26.15.1` (LTS "Lithium") — auto-detected from `.nvmrc` and `package.json` `engines` (or set `RAILPACK_NODE_VERSION=26.15.1`)
    - **Install Command:** `npm ci`
    - **Build Command:** `npm run build`
    - **Start Command:** `npm run start`
@@ -145,7 +145,7 @@ In your app's **Environment Variables** tab, add:
 - `BETTER_AUTH_SECRET` = *(output of `openssl rand -base64 32`)*
 - `BETTER_AUTH_URL` = `https://studio.yourdomain.com`
 - `NEXT_PUBLIC_APP_URL` = `https://studio.yourdomain.com` *(mark available at **Build Time** so the browser client picks it up)*
-- `NIXPACKS_NODE_VERSION` = `26.15.1` *(matches `.nvmrc` and `package.json` `engines`)*
+- `RAILPACK_NODE_VERSION` = `26.15.1` *(optional — Railpack also reads `.nvmrc` and `package.json` `engines`)*
 
 ### 4. Deploy & Push Schema
 1. Click **Deploy** in Coolify and wait for the build to complete.
