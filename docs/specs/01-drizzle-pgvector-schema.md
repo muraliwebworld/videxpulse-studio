@@ -1,7 +1,7 @@
 # Technical Spec 01 — Drizzle ORM & `pgvector` Database Schema
 
 > **Product:** VidexPulse Studio (`videxpulse-studio`)
-> **Database:** Self-hosted Docker PostgreSQL (`pgvector/pgvector:pg16`)
+> **Database:** Self-hosted Docker PostgreSQL (`pgvector/pgvector:pg18`)
 > **ORM:** Drizzle ORM (`drizzle-orm/node-postgres` + `pg`)
 > **Auth:** Better-Auth (Drizzle adapter)
 > **Scope:** MVP Week 1 & Week 4 (workflows, runs, step logs, app connections, Personal Twin Context Vault, edit-diff learning loop)

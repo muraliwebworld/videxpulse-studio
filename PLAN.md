@@ -57,7 +57,7 @@ Using modern open-source and TypeScript-native primitives lets 90% of engineerin
 | **Durable Execution & Cron** | Inngest *(alt: Trigger.dev)* | TypeScript-native step durability, retries, webhooks, schedules, and `step.waitForEvent()` for human approvals |
 | **OAuth & App Actions** | Composio *(alt: Nango)* | Instant OAuth connections across 250+ apps (starting with GitHub, X/Twitter, Gmail, Notion, YouTube) |
 | **Sandboxed Code Execution** | E2B Code Interpreter SDK *(alt: Cloudflare Workers)* | Isolated microVMs for running AI-generated TypeScript/Python transformation nodes safely |
-| **Database & Vector Memory** | Self-hosted Docker PostgreSQL + Drizzle ORM + `pgvector` | Local-first Postgres (`pgvector/pgvector:pg16`) with zero cloud limits, full privacy, and end-to-end TypeScript safety; easily swap to any Postgres host later via `DATABASE_URL` |
+| **Database & Vector Memory** | Self-hosted Docker PostgreSQL + Drizzle ORM + `pgvector` | Local-first Postgres (`pgvector/pgvector:pg18`) with zero cloud limits, full privacy, and end-to-end TypeScript safety; easily swap to any Postgres host later via `DATABASE_URL` |
 | **Auth** | Better-Auth | Self-hosted TypeScript-native auth with Drizzle adapter and strict per-user isolation for every Context Vault |
 
 ### High-Level System Flow
@@ -158,7 +158,7 @@ When a trigger fires (e.g., new YouTube video upload, GitHub PR, or scheduled cr
 
 #### Week 1 — Foundation & Visual Canvas
 - Initialize Next.js (App Router), TypeScript, Tailwind CSS, and `shadcn/ui`.
-- Set up **Self-hosted Docker PostgreSQL** (`pgvector/pgvector:pg16`) with Drizzle ORM (`node-postgres`) and `pgvector` auto-enabled on container init.
+- Set up **Self-hosted Docker PostgreSQL** (`pgvector/pgvector:pg18`) with Drizzle ORM (`node-postgres`) and `pgvector` auto-enabled on container init.
 - Wire authentication with **Better-Auth** (Drizzle adapter) and strict per-user data scoping.
 - Build the basic React Flow canvas supporting custom node components and saving/loading `WorkflowGraphSchema` JSON.
 - **Exit criteria:** Authenticated user can create, drag, connect, save, and reload a valid workflow graph.

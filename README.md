@@ -17,7 +17,7 @@ Adaptive AI workflow automation workspace for solo creators and developers. Inst
 | **Framework & UI** | Next.js 16 (App Router) + React 19 + TypeScript + Tailwind CSS v4 | Week 1 ✅ |
 | **Visual Canvas** | React Flow (`@xyflow/react`) + Custom Nodes | Week 1 ✅ |
 | **Auth** | Better-Auth (Drizzle adapter, email/password) | Week 1 ✅ |
-| **Database & Vector Memory** | Self-hosted Docker PostgreSQL (`pgvector/pgvector:pg16`) + Drizzle ORM (`node-postgres`) | Week 1 ✅ |
+| **Database & Vector Memory** | Self-hosted Docker PostgreSQL (`pgvector/pgvector:pg18`) + Drizzle ORM (`node-postgres`) | Week 1 ✅ |
 | **Schema & DAG Validation** | Zod (`WorkflowGraphSchema`) + Kahn's topological sort | Week 1 ✅ |
 | **App Connectors & Runner** | Composio (OAuth) + Inngest durable execution | Week 2 (Planned) |
 | **AI-Pilot Sidebar** | Vercel AI SDK (`streamObject`) | Week 3 (Planned) |
@@ -28,7 +28,7 @@ Adaptive AI workflow automation workspace for solo creators and developers. Inst
 ## Project Structure
 
 ```text
-├── docker-compose.yml              # Local Postgres 16 + pgvector container
+├── docker-compose.yml              # Local Postgres 18 + pgvector container
 ├── drizzle/
 │   └── 0000_enable_pgvector.sql    # Enables pgvector extension on first boot
 ├── docs/specs/                     # Detailed technical specs (01, 02, 03)
@@ -82,7 +82,7 @@ Copy `.env.example` to `.env.local` for local dev, or configure these in **Cooli
    ```bash
    npm run db:up
    ```
-   *(Runs `pgvector/pgvector:pg16` on port `5432` with persistent volume `videxpulse_pgdata` and automatically runs `drizzle/0000_enable_pgvector.sql`.)*
+   *(Runs `pgvector/pgvector:pg18` on port `5432` with persistent volume `videxpulse_pgdata` and automatically runs `drizzle/0000_enable_pgvector.sql`.)*
 
 4. **Push the Drizzle schema:**
    ```bash
@@ -120,7 +120,7 @@ Repository: `https://github.com/muraliwebworld/videxpulse-studio`
 
 ### 1. Provision PostgreSQL with `pgvector` in Coolify
 1. In your Coolify project, click **+ New → Database → PostgreSQL**.
-2. Set the Docker image to **`pgvector/pgvector:pg16`** (so the `pgvector` extension is pre-installed).
+2. Set the Docker image to **`pgvector/pgvector:pg18`** (so the `pgvector` extension is pre-installed).
 3. Start the database and copy the **Internal Database URL** (e.g., `postgresql://postgres:PASSWORD@<service-name>:5432/postgres`).
 4. Open the database terminal / SQL console in Coolify once and enable `pgvector`:
    ```sql
