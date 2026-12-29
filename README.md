@@ -53,7 +53,7 @@ Copy `.env.example` to `.env.local` for local dev, or configure these in **Cooli
 
 | Variable | Required | Description | Example |
 | --- | --- | --- | --- |
-| `DATABASE_URL` | Yes | PostgreSQL connection string (`pgvector` enabled) | `postgresql://postgres:postgres@localhost:5432/videxpulse` |
+| `DATABASE_URL` | Yes | PostgreSQL connection string (`pgvector` enabled) | `postgresql://videxpulse:CHANGE_ME_STRONG_PASSWORD@localhost:5432/videxpulse` |
 | `BETTER_AUTH_SECRET` | Yes | Random 32+ byte secret for signing auth sessions | `openssl rand -base64 32` |
 | `BETTER_AUTH_URL` | Yes | Public base URL of the app (no trailing slash) | `http://localhost:3000` (or `https://studio.yourdomain.com`) |
 | `NEXT_PUBLIC_APP_URL` | Yes | Same public base URL exposed to the browser client | `http://localhost:3000` (or `https://studio.yourdomain.com`) |
