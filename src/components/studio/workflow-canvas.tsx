@@ -15,12 +15,14 @@ import {
   type Node,
 } from "@xyflow/react";
 import {
+  Activity,
   ArrowLeft,
   Bot,
   Brain,
   CheckCircle2,
   Code2,
   Download,
+  Play,
   PlugZap,
   Save,
   ShieldCheck,
@@ -31,6 +33,7 @@ import {
   AlertCircle,
 } from "lucide-react";
 import { saveWorkflowGraph } from "@/app/actions/workflows";
+import { triggerWorkflowRun } from "@/app/actions/runs";
 import type {
   WorkflowGraph,
   WorkflowNodeType,
@@ -165,6 +168,7 @@ export function WorkflowCanvas({
   const [edges, setEdges, onEdgesChange] = useEdgesState(toFlowEdges(initialGraph));
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [running, setRunning] = useState(false);
   const [status, setStatus] = useState<{ kind: "ok" | "error"; text: string } | null>(
     null,
   );
@@ -267,6 +271,34 @@ export function WorkflowCanvas({
     }
   };
 
+  const handleRun = async () => {
+    if (isDemo) {
+      setStatus({
+        kind: "error",
+        text: "Sign in and save this workflow first to execute via Inngest.",
+      });
+      return;
+    }
+
+    setRunning(true);
+    setStatus(null);
+    try {
+      const res = await triggerWorkflowRun({ workflowId });
+      if (!res.ok) {
+        setStatus({ kind: "error", text: res.error });
+        return;
+      }
+      setStatus({
+        kind: "ok",
+        text: res.dispatched
+          ? `Run ${res.runId.slice(0, 8)} queued via Inngest. Check Runs.`
+          : `Run ${res.runId.slice(0, 8)} recorded (set INNGEST_EVENT_KEY to dispatch).`,
+      });
+    } finally {
+      setRunning(false);
+    }
+  };
+
   const handleExportJson = () => {
     const graph = sanitizeGraph(toWorkflowGraph(nodes, edges));
     const blob = new Blob([JSON.stringify(graph, null, 2)], {
@@ -339,6 +371,27 @@ export function WorkflowCanvas({
           >
             <Sparkles className="h-3.5 w-3.5" />
             AI-Pilot
+          </button>
+
+          {!isDemo && (
+            <Link
+              href={`/workflows/${workflowId}/runs`}
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-300 bg-[#0a0d14] hover:bg-[#1c2436] border border-[#222b3d] px-2.5 py-1.5 rounded-md transition"
+              title="View Run History"
+            >
+              <Activity className="h-3.5 w-3.5" />
+              Runs
+            </Link>
+          )}
+
+          <button
+            type="button"
+            onClick={handleRun}
+            disabled={running}
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-white bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 px-3 py-1.5 rounded-md transition"
+          >
+            <Play className="h-3.5 w-3.5" />
+            {running ? "Running..." : "Run"}
           </button>
 
           <button

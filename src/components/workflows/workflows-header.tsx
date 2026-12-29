@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { LogOut, Plus, Loader2 } from "lucide-react";
+import { LogOut, PlugZap, Plus, Loader2 } from "lucide-react";
 import { createWorkflow } from "@/app/actions/workflows";
 import { signOut } from "@/lib/auth-client";
 
@@ -28,6 +29,13 @@ export function WorkflowsHeaderActions() {
 
   return (
     <div className="flex items-center gap-2.5">
+      <Link
+        href="/connections"
+        className="inline-flex items-center gap-1.5 text-sm text-slate-300 hover:text-white border border-[#222b3d] bg-[#0a0d14] hover:bg-[#1c2436] px-3 py-1.5 rounded-lg transition"
+      >
+        <PlugZap className="h-4 w-4 text-cyan-400" />
+        Connections
+      </Link>
       <button
         type="button"
         onClick={handleCreate}

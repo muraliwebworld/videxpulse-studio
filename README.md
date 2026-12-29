@@ -19,7 +19,7 @@ Adaptive AI workflow automation workspace for solo creators and developers. Inst
 | **Auth** | Better-Auth (Drizzle adapter, email/password) | Week 1 ✅ |
 | **Database & Vector Memory** | Self-hosted Docker PostgreSQL (`pgvector/pgvector:pg18`) + Drizzle ORM (`node-postgres`) | Week 1 ✅ |
 | **Schema & DAG Validation** | Zod (`WorkflowGraphSchema`) + Kahn's topological sort | Week 1 ✅ |
-| **App Connectors & Runner** | Composio (OAuth) + Inngest durable execution | Week 2 (Planned) |
+| **App Connectors & Runner** | Composio (OAuth) + Inngest durable execution | Week 2 ✅ |
 | **AI-Pilot Sidebar** | Vercel AI SDK (`streamObject`) | Week 3 (Planned) |
 | **Personal Twin Vault** | `pgvector` HNSW similarity + "Learn from my edits" loop | Week 4 (Planned) |
 
