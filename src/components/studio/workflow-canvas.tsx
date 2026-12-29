@@ -1,0 +1,519 @@
+"use client";
+
+import { useCallback, useMemo, useState } from "react";
+import Link from "next/link";
+import {
+  ReactFlow,
+  Background,
+  Controls,
+  MiniMap,
+  addEdge,
+  useNodesState,
+  useEdgesState,
+  type Connection,
+  type Edge,
+  type Node,
+} from "@xyflow/react";
+import {
+  ArrowLeft,
+  Bot,
+  Brain,
+  CheckCircle2,
+  Code2,
+  Download,
+  PlugZap,
+  Save,
+  ShieldCheck,
+  Sparkles,
+  Trash2,
+  Workflow,
+  Zap,
+  AlertCircle,
+} from "lucide-react";
+import { saveWorkflowGraph } from "@/app/actions/workflows";
+import type {
+  WorkflowGraph,
+  WorkflowNodeType,
+} from "@/lib/workflow/schema";
+import {
+  sanitizeGraph,
+  topologicalSort,
+  CycleDetectedError,
+} from "@/lib/workflow/validate-graph";
+import { StudioCustomNode, type StudioNodeData } from "./custom-node";
+
+const nodeTypes = {
+  studioNode: StudioCustomNode,
+};
+
+function toFlowNodes(graph: WorkflowGraph): Node[] {
+  return graph.nodes.map((n) => ({
+    id: n.id,
+    type: "studioNode",
+    position: n.position,
+    data: {
+      ...n.data,
+      nodeType: n.type,
+    } satisfies StudioNodeData,
+  }));
+}
+
+function toFlowEdges(graph: WorkflowGraph): Edge[] {
+  return graph.edges.map((e) => ({
+    id: e.id,
+    source: e.source,
+    target: e.target,
+    sourceHandle: e.sourceHandle,
+    targetHandle: e.targetHandle,
+    animated: true,
+    style: { stroke: "#38bdf8", strokeWidth: 2 },
+  }));
+}
+
+function toWorkflowGraph(nodes: Node[], edges: Edge[]): WorkflowGraph {
+  return {
+    nodes: nodes.map((n) => {
+      const d = n.data as unknown as StudioNodeData;
+      return {
+        id: n.id,
+        type: d.nodeType,
+        position: { x: Math.round(n.position.x), y: Math.round(n.position.y) },
+        data: {
+          label: d.label,
+          provider: d.provider || undefined,
+          action: d.action || undefined,
+          config: d.config ?? {},
+          usePersonalVault: Boolean(d.usePersonalVault),
+        },
+      };
+    }),
+    edges: edges.map((e) => ({
+      id: e.id,
+      source: e.source,
+      target: e.target,
+      ...(e.sourceHandle ? { sourceHandle: e.sourceHandle } : {}),
+      ...(e.targetHandle ? { targetHandle: e.targetHandle } : {}),
+    })),
+  };
+}
+
+const NODE_PALETTE: {
+  type: WorkflowNodeType;
+  label: string;
+  defaultTitle: string;
+  provider: string;
+  action: string;
+  icon: typeof Zap;
+}[] = [
+  {
+    type: "trigger",
+    label: "Trigger",
+    defaultTitle: "Manual / Webhook Trigger",
+    provider: "webhook",
+    action: "on_event",
+    icon: Zap,
+  },
+  {
+    type: "ai_agent",
+    label: "AI Agent",
+    defaultTitle: "AI Draft / Summarize",
+    provider: "openai",
+    action: "generate_text",
+    icon: Bot,
+  },
+  {
+    type: "human_approval",
+    label: "Approval",
+    defaultTitle: "Human Approval",
+    provider: "videxpulse",
+    action: "wait_for_approval",
+    icon: ShieldCheck,
+  },
+  {
+    type: "app_action",
+    label: "App Action",
+    defaultTitle: "External App Action",
+    provider: "gmail",
+    action: "send_email",
+    icon: PlugZap,
+  },
+  {
+    type: "custom_code",
+    label: "Code",
+    defaultTitle: "Custom TS Transform",
+    provider: "e2b",
+    action: "run_typescript",
+    icon: Code2,
+  },
+];
+
+type Props = {
+  workflowId: string;
+  initialName: string;
+  initialGraph: WorkflowGraph;
+  isDemo: boolean;
+};
+
+export function WorkflowCanvas({
+  workflowId,
+  initialName,
+  initialGraph,
+  isDemo,
+}: Props) {
+  const [name, setName] = useState(initialName);
+  const [nodes, setNodes, onNodesChange] = useNodesState(toFlowNodes(initialGraph));
+  const [edges, setEdges, onEdgesChange] = useEdgesState(toFlowEdges(initialGraph));
+  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [status, setStatus] = useState<{ kind: "ok" | "error"; text: string } | null>(
+    null,
+  );
+  const [showAiPilot, setShowAiPilot] = useState(true);
+  const [aiPrompt, setAiPrompt] = useState("");
+
+  const selectedNode = useMemo(
+    () => nodes.find((n) => n.id === selectedNodeId) ?? null,
+    [nodes, selectedNodeId],
+  );
+
+  const onConnect = useCallback(
+    (connection: Connection) => {
+      setEdges((eds) =>
+        addEdge(
+          {
+            ...connection,
+            id: `e-${Date.now()}`,
+            animated: true,
+            style: { stroke: "#38bdf8", strokeWidth: 2 },
+          },
+          eds,
+        ),
+      );
+    },
+    [setEdges],
+  );
+
+  const addNode = (item: (typeof NODE_PALETTE)[number]) => {
+    const id = `${item.type}-${Date.now().toString(36)}`;
+    const offset = (nodes.length % 5) * 40;
+    const newNode: Node = {
+      id,
+      type: "studioNode",
+      position: { x: 160 + offset, y: 120 + offset },
+      data: {
+        label: item.defaultTitle,
+        provider: item.provider,
+        action: item.action,
+        config: {},
+        usePersonalVault: item.type === "ai_agent" || item.type === "human_approval",
+        nodeType: item.type,
+      } satisfies StudioNodeData,
+    };
+    setNodes((nds) => [...nds, newNode]);
+    setSelectedNodeId(id);
+    setStatus(null);
+  };
+
+  const updateSelectedData = (patch: Partial<StudioNodeData>) => {
+    if (!selectedNodeId) return;
+    setNodes((nds) =>
+      nds.map((n) =>
+        n.id === selectedNodeId ? { ...n, data: { ...n.data, ...patch } } : n,
+      ),
+    );
+  };
+
+  const deleteSelectedNode = () => {
+    if (!selectedNodeId) return;
+    setNodes((nds) => nds.filter((n) => n.id !== selectedNodeId));
+    setEdges((eds) =>
+      eds.filter((e) => e.source !== selectedNodeId && e.target !== selectedNodeId),
+    );
+    setSelectedNodeId(null);
+  };
+
+  const handleSave = async () => {
+    setStatus(null);
+    const graph = sanitizeGraph(toWorkflowGraph(nodes, edges));
+
+    try {
+      topologicalSort(graph);
+    } catch (err) {
+      setStatus({
+        kind: "error",
+        text: err instanceof CycleDetectedError ? err.message : "Invalid graph.",
+      });
+      return;
+    }
+
+    if (isDemo) {
+      setStatus({
+        kind: "ok",
+        text: `Demo validated (${graph.nodes.length} nodes, DAG OK). Sign in to persist to PostgreSQL.`,
+      });
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const res = await saveWorkflowGraph({ id: workflowId, name, graph });
+      if (res.ok) {
+        setStatus({ kind: "ok", text: "Saved to PostgreSQL." });
+      } else {
+        setStatus({ kind: "error", text: res.error });
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleExportJson = () => {
+    const graph = sanitizeGraph(toWorkflowGraph(nodes, edges));
+    const blob = new Blob([JSON.stringify(graph, null, 2)], {
+      type: "application/json",
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${name.toLowerCase().replace(/\s+/g, "-") || "workflow"}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const selectedData = selectedNode?.data as unknown as StudioNodeData | undefined;
+
+  return (
+    <div className="h-screen w-screen flex flex-col bg-[#0a0d14] overflow-hidden">
+      {/* Top Toolbar */}
+      <header className="h-14 border-b border-[#222b3d] bg-[#111622] px-4 flex items-center justify-between gap-4 shrink-0">
+        <div className="flex items-center gap-3 min-w-0">
+          <Link
+            href={isDemo ? "/" : "/workflows"}
+            className="p-1.5 rounded-md text-slate-400 hover:text-white hover:bg-[#1c2436] transition"
+            title="Back"
+          >
+            <ArrowLeft className="h-4 w-4" />
+          </Link>
+          <div className="h-7 w-7 rounded-md bg-gradient-to-br from-indigo-500 to-cyan-400 flex items-center justify-center shrink-0">
+            <Workflow className="h-4 w-4 text-slate-950" />
+          </div>
+          <input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            className="bg-transparent text-sm font-semibold text-white focus:outline-none border-b border-transparent focus:border-cyan-400 px-1 truncate max-w-[240px]"
+          />
+          {isDemo && (
+            <span className="text-[10px] font-medium uppercase tracking-wide px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">
+              Demo Mode
+            </span>
+          )}
+        </div>
+
+        {/* Add Node Palette */}
+        <div className="hidden lg:flex items-center gap-1.5">
+          {NODE_PALETTE.map((item) => {
+            const Icon = item.icon;
+            return (
+              <button
+                key={item.type}
+                type="button"
+                onClick={() => addNode(item)}
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-200 bg-[#0a0d14] hover:bg-[#1c2436] border border-[#222b3d] px-2.5 py-1.5 rounded-md transition"
+              >
+                <Icon className="h-3.5 w-3.5 text-cyan-400" />
+                {item.label}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => setShowAiPilot((v) => !v)}
+            className={`inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-md border transition ${
+              showAiPilot
+                ? "bg-indigo-500/20 text-indigo-200 border-indigo-500/40"
+                : "bg-[#0a0d14] text-slate-300 border-[#222b3d] hover:bg-[#1c2436]"
+            }`}
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+            AI-Pilot
+          </button>
+
+          <button
+            type="button"
+            onClick={handleExportJson}
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-300 bg-[#0a0d14] hover:bg-[#1c2436] border border-[#222b3d] px-2.5 py-1.5 rounded-md transition"
+            title="Export WorkflowGraph JSON"
+          >
+            <Download className="h-3.5 w-3.5" />
+          </button>
+
+          <button
+            type="button"
+            onClick={handleSave}
+            disabled={saving}
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-white bg-indigo-500 hover:bg-indigo-400 disabled:opacity-60 px-3.5 py-1.5 rounded-md transition"
+          >
+            <Save className="h-3.5 w-3.5" />
+            {saving ? "Saving..." : "Validate & Save"}
+          </button>
+        </div>
+      </header>
+
+      {/* Main Studio Area */}
+      <div className="flex-1 flex min-h-0">
+        {/* React Flow Canvas */}
+        <div className="flex-1 relative">
+          <ReactFlow
+            nodes={nodes}
+            edges={edges}
+            nodeTypes={nodeTypes}
+            onNodesChange={onNodesChange}
+            onEdgesChange={onEdgesChange}
+            onConnect={onConnect}
+            onNodeClick={(_, node) => setSelectedNodeId(node.id)}
+            onPaneClick={() => setSelectedNodeId(null)}
+            fitView
+            className="bg-[#0a0d14]"
+          >
+            <Background color="#1e293b" gap={20} size={1.2} />
+            <Controls />
+            <MiniMap nodeColor="#38bdf8" maskColor="rgba(10, 13, 20, 0.75)" />
+          </ReactFlow>
+
+          {/* Status Toast */}
+          {status && (
+            <div
+              className={`absolute bottom-4 left-1/2 -translate-x-1/2 flex items-center gap-2 text-xs font-medium px-3.5 py-2 rounded-lg border shadow-xl ${
+                status.kind === "ok"
+                  ? "bg-emerald-950/90 border-emerald-500/40 text-emerald-200"
+                  : "bg-rose-950/90 border-rose-500/40 text-rose-200"
+              }`}
+            >
+              {status.kind === "ok" ? (
+                <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+              ) : (
+                <AlertCircle className="h-4 w-4 text-rose-400" />
+              )}
+              {status.text}
+            </div>
+          )}
+        </div>
+
+        {/* Right Sidebar: Inspector OR AI-Pilot Preview */}
+        {(selectedData || showAiPilot) && (
+          <aside className="w-80 border-l border-[#222b3d] bg-[#111622] flex flex-col shrink-0 overflow-y-auto">
+            {selectedData && (
+              <div className="p-4 border-b border-[#222b3d] space-y-3">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-300">
+                    Node Inspector
+                  </h2>
+                  <button
+                    type="button"
+                    onClick={deleteSelectedNode}
+                    className="p-1 rounded text-rose-400 hover:bg-rose-500/15 transition"
+                    title="Delete node"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] text-slate-400 mb-1">
+                    Label
+                  </label>
+                  <input
+                    value={selectedData.label}
+                    onChange={(e) => updateSelectedData({ label: e.target.value })}
+                    className="w-full rounded-md border border-[#222b3d] bg-[#0a0d14] px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-cyan-400"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-[11px] text-slate-400 mb-1">
+                      Provider
+                    </label>
+                    <input
+                      value={selectedData.provider ?? ""}
+                      onChange={(e) =>
+                        updateSelectedData({ provider: e.target.value })
+                      }
+                      className="w-full rounded-md border border-[#222b3d] bg-[#0a0d14] px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-cyan-400"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] text-slate-400 mb-1">
+                      Action
+                    </label>
+                    <input
+                      value={selectedData.action ?? ""}
+                      onChange={(e) => updateSelectedData({ action: e.target.value })}
+                      className="w-full rounded-md border border-[#222b3d] bg-[#0a0d14] px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-cyan-400"
+                    />
+                  </div>
+                </div>
+
+                <label className="flex items-center justify-between gap-2 rounded-lg border border-[#222b3d] bg-[#0a0d14] px-3 py-2 cursor-pointer">
+                  <span className="flex items-center gap-2 text-xs text-slate-200">
+                    <Brain className="h-3.5 w-3.5 text-cyan-400" />
+                    Use Personal Twin Vault
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={Boolean(selectedData.usePersonalVault)}
+                    onChange={(e) =>
+                      updateSelectedData({ usePersonalVault: e.target.checked })
+                    }
+                    className="accent-cyan-400"
+                  />
+                </label>
+              </div>
+            )}
+
+            {showAiPilot && (
+              <div className="p-4 flex-1 flex flex-col">
+                <div className="flex items-center gap-2 mb-2">
+                  <Sparkles className="h-4 w-4 text-indigo-400" />
+                  <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-200">
+                    AI-Pilot Sidebar
+                  </h2>
+                  <span className="ml-auto text-[10px] px-1.5 py-0.5 rounded bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">
+                    Week 3
+                  </span>
+                </div>
+
+                <p className="text-xs text-slate-400 leading-relaxed mb-4">
+                  In Week 3, this panel connects to{" "}
+                  <code className="text-cyan-300">POST /api/ai-pilot/graph</code>{" "}
+                  using Vercel AI SDK <code className="text-cyan-300">streamObject</code>{" "}
+                  to generate and modify React Flow graphs from plain English.
+                </p>
+
+                <div className="mt-auto space-y-2">
+                  <textarea
+                    rows={3}
+                    value={aiPrompt}
+                    onChange={(e) => setAiPrompt(e.target.value)}
+                    placeholder="e.g., Every morning, summarize my unread client emails using my saved tone guide and draft replies..."
+                    className="w-full rounded-lg border border-[#222b3d] bg-[#0a0d14] p-2.5 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-indigo-400 resize-none"
+                  />
+                  <button
+                    type="button"
+                    disabled
+                    className="w-full rounded-lg bg-indigo-500/40 text-indigo-200 text-xs font-medium py-2 cursor-not-allowed"
+                  >
+                    Generate Graph (Coming in Week 3)
+                  </button>
+                </div>
+              </div>
+            )}
+          </aside>
+        )}
+      </div>
+    </div>
+  );
+}

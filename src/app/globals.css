@@ -1,0 +1,35 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@import "@xyflow/react/dist/style.css";
+
+html,
+body {
+  height: 100%;
+  background-color: #0a0d14;
+  color: #f1f5f9;
+}
+
+.react-flow__controls {
+  border: 1px solid #222b3d;
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+
+.react-flow__controls-button {
+  background-color: #111622;
+  border-bottom: 1px solid #222b3d;
+  color: #cbd5e1;
+}
+
+.react-flow__controls-button:hover {
+  background-color: #1c2436;
+}
+
+.react-flow__minimap {
+  background-color: #111622;
+  border: 1px solid #222b3d;
+  border-radius: 10px;
+}
