@@ -130,12 +130,9 @@ Repository: `https://github.com/muraliwebworld/videxpulse-studio`
 ### 2. Create the Next.js Application in Coolify
 1. In the same Coolify project, click **+ New → Public/Private Repository → GitHub**.
 2. Select **`muraliwebworld/videxpulse-studio`** and branch **`main`**.
-3. Configure build settings (**Railpack**):
-   - **Build Pack:** `Railpack` *(replaces deprecated Nixpacks)*
-   - **Node Version:** `26.15.1` (LTS "Lithium") — auto-detected from `.nvmrc` and `package.json` `engines` (or set `RAILPACK_NODE_VERSION=26.15.1`)
-   - **Install Command:** `npm ci`
-   - **Build Command:** `npm run build`
-   - **Start Command:** `npm run start`
+3. Configure build settings (**Dockerfile**):
+   - **Build Pack:** `Dockerfile` *(uses the repo's multi-stage `Dockerfile` so `devDependencies` like `drizzle-kit` / `esbuild@0.18.20` are excluded from the runtime image — avoids CVE-2023-45288)*
+   - **Dockerfile Location:** `/Dockerfile`
    - **Exposed Port:** `3000`
 4. Set your **Domain** (e.g., `https://studio.yourdomain.com`).
 
@@ -149,9 +146,9 @@ In your app's **Environment Variables** tab, add:
 
 ### 4. Deploy & Push Schema
 1. Click **Deploy** in Coolify and wait for the build to complete.
-2. Once running, open the app container's **Terminal** in Coolify (or run locally against a tunneled DB URL) and push the schema:
+2. Once the database is reachable (either temporarily enabled public/tunneled or via a one-off container on the same network), push the schema from your machine:
    ```bash
-   npx drizzle-kit push --force
+   DATABASE_URL="postgresql://USER:PASS@HOST:PORT/DB" npm run db:push
    ```
 3. Visit `https://studio.yourdomain.com/sign-in` to verify Better-Auth registration and workflow persistence.
 
