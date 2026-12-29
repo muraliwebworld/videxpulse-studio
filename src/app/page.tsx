@@ -39,7 +39,7 @@ export default async function HomePage() {
       <section className="max-w-5xl mx-auto px-6 py-20 text-center">
         <div className="inline-flex items-center gap-2 text-xs font-medium text-cyan-300 bg-cyan-500/10 border border-cyan-500/20 rounded-full px-3 py-1 mb-6">
           <Sparkles className="h-3.5 w-3.5" />
-          Week 1 Foundation · Better-Auth + Postgres (`pgvector`) + React Flow
+          Week 1 Foundation · Better-Auth + Postgres (pgvector) + React Flow
         </div>
 
         <h1 className="text-4xl sm:text-6xl font-bold tracking-tight text-white mb-6">
