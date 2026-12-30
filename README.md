@@ -23,7 +23,7 @@ Adaptive AI workflow automation workspace for solo creators and developers. Inst
 | **App Connectors & Runner** | Composio (OAuth) + Inngest durable execution | Week 2 ✅ |
 | **AI-Pilot Sidebar** | Multi-provider (`openai`, `openrouter`, `ollama`, custom) | Week 3 ✅ |
 | **Productivity Tool Kit** | Bill OCR → DB/CSV, Vision Finder, Spam Detector, Grammar Fixer | ✅ |
-| **Personal Twin Vault** | `pgvector` HNSW similarity + "Learn from my edits" loop | Week 4 (Planned) |
+| **Personal Twin Vault** | `pgvector` HNSW similarity + "Learn from my edits" loop | Week 4 ✅ |
 
 ---
 

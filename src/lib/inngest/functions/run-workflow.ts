@@ -6,7 +6,10 @@ import {
   workflowRuns,
   workflowStepLogs,
   outputDiffs,
+  contextMemories,
 } from "@/db/schema";
+import { fetchPersonalContext } from "@/db/queries/memory";
+import { embedText, distillEditPreference } from "@/lib/ai/memory";
 import { WorkflowGraphSchema } from "@/lib/workflow/schema";
 import { topologicalSort } from "@/lib/workflow/validate-graph";
 import { executeAiAgentNode } from "@/lib/runner/handlers/ai-agent";
@@ -56,10 +59,54 @@ export const runWorkflow = inngest.createFunction(
       return { id: row.id, name: row.name, graph };
     });
 
-    // 2. Topological sort (DAG guard)
+    // 2. Fetch Personal Twin Context (pgvector + always include active tone rules)
+    const personalContext = await step.run("fetch-personal-context", async () => {
+      const queryText = JSON.stringify(triggerPayload).slice(0, 1500);
+      const queryEmbedding = await embedText(queryText);
+
+      const [semantic, toneRows] = await Promise.all([
+        fetchPersonalContext({ userId, queryEmbedding, limit: 6 }),
+        db
+          .select({
+            id: contextMemories.id,
+            kind: contextMemories.kind,
+            content: contextMemories.content,
+            sourceProvider: contextMemories.sourceProvider,
+          })
+          .from(contextMemories)
+          .where(
+            and(
+              eq(contextMemories.userId, userId),
+              eq(contextMemories.isActive, true),
+              eq(contextMemories.kind, "tone"),
+            ),
+          )
+          .limit(3),
+      ]);
+
+      const merged = new Map<
+        string,
+        {
+          id: string;
+          kind: string;
+          content: string;
+          sourceProvider: string | null;
+          similarity: number;
+        }
+      >();
+      for (const t of toneRows) {
+        merged.set(t.id, { ...t, similarity: 1 });
+      }
+      for (const s of semantic) {
+        if (!merged.has(s.id)) merged.set(s.id, s);
+      }
+      return Array.from(merged.values());
+    });
+
+    // 3. Topological sort (DAG guard)
     const orderedNodes = topologicalSort(workflow.graph);
 
-    // 3. Track per-node outputs
+    // 4. Track per-node outputs
     const nodeOutputs: Record<string, Record<string, unknown>> = {
       trigger: triggerPayload,
     };
@@ -167,8 +214,25 @@ export const runWorkflow = inngest.createFunction(
                 ),
               );
 
-            // Save raw diff now; Week 4 adds embedding distillation into context_memories
+            // Learn from user's edit: distill rule, embed to pgvector, and link diff
             if (beforeText.trim() !== afterText.trim()) {
+              const learnedRule = await distillEditPreference({
+                beforeText,
+                afterText,
+              });
+              const embedding = await embedText(learnedRule);
+
+              const [memory] = await db
+                .insert(contextMemories)
+                .values({
+                  userId,
+                  kind: "edit_diff",
+                  content: learnedRule,
+                  sourceWorkflowId: workflowId,
+                  embedding,
+                })
+                .returning({ id: contextMemories.id });
+
               await db.insert(outputDiffs).values({
                 userId,
                 workflowId,
@@ -176,6 +240,8 @@ export const runWorkflow = inngest.createFunction(
                 nodeId: node.id,
                 beforeText,
                 afterText,
+                learnedRule,
+                memoryId: memory.id,
               });
             }
           });
@@ -193,7 +259,9 @@ export const runWorkflow = inngest.createFunction(
               output = await executeAiAgentNode({
                 node,
                 upstreamOutputs: nodeOutputs,
-                personalContext: [], // Week 4 wires pgvector fetchPersonalContext here
+                personalContext: node.data.usePersonalVault
+                  ? personalContext
+                  : [],
               });
             } else if (node.type === "app_action") {
               output = await executeAppActionNode({
