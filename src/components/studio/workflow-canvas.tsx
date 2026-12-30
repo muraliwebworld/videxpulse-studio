@@ -43,6 +43,11 @@ import {
   topologicalSort,
   CycleDetectedError,
 } from "@/lib/workflow/validate-graph";
+import {
+  getActionsForProvider,
+  getProvidersForNodeType,
+} from "@/lib/workflow/catalog";
+import { HelpTip } from "@/components/ui/help-tip";
 import { StudioCustomNode, type StudioNodeData } from "./custom-node";
 
 const nodeTypes = {
@@ -567,9 +572,10 @@ export function WorkflowCanvas({
                 </div>
 
                 <div>
-                  <label className="block text-[11px] text-slate-400 mb-1">
-                    Label
-                  </label>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="text-[11px] text-slate-400">Label</label>
+                    <HelpTip text="Friendly name displayed on the node card in your canvas." />
+                  </div>
                   <input
                     value={selectedData.label}
                     onChange={(e) => updateSelectedData({ label: e.target.value })}
@@ -577,45 +583,151 @@ export function WorkflowCanvas({
                   />
                 </div>
 
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <label className="block text-[11px] text-slate-400 mb-1">
-                      Provider
-                    </label>
-                    <input
-                      value={selectedData.provider ?? ""}
-                      onChange={(e) =>
-                        updateSelectedData({ provider: e.target.value })
-                      }
-                      className="w-full rounded-md border border-[#222b3d] bg-[#0a0d14] px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-cyan-400"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] text-slate-400 mb-1">
-                      Action
-                    </label>
-                    <input
-                      value={selectedData.action ?? ""}
-                      onChange={(e) => updateSelectedData({ action: e.target.value })}
-                      className="w-full rounded-md border border-[#222b3d] bg-[#0a0d14] px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-cyan-400"
-                    />
-                  </div>
-                </div>
+                {(() => {
+                  const providerOptions = getProvidersForNodeType(selectedData.nodeType);
+                  const currentProvider = (selectedData.provider ?? "").toLowerCase();
+                  const isKnownProvider = providerOptions.some(
+                    (p) => p.value === currentProvider,
+                  );
+                  const selectedProviderObj = providerOptions.find(
+                    (p) => p.value === currentProvider,
+                  );
+                  const actionOptions = getActionsForProvider(
+                    selectedData.nodeType,
+                    currentProvider,
+                  );
+                  const currentAction = selectedData.action ?? "";
+                  const isKnownAction = actionOptions.some(
+                    (a) => a.value === currentAction,
+                  );
+                  const selectedActionObj = actionOptions.find(
+                    (a) => a.value === currentAction,
+                  );
 
-                <label className="flex items-center justify-between gap-2 rounded-lg border border-[#222b3d] bg-[#0a0d14] px-3 py-2 cursor-pointer">
-                  <span className="flex items-center gap-2 text-xs text-slate-200">
+                  return (
+                    <div className="space-y-2.5">
+                      <div>
+                        <div className="flex items-center justify-between mb-1">
+                          <label className="text-[11px] text-slate-400">
+                            Provider
+                          </label>
+                          <HelpTip text="Which app, service, or AI backend this node connects to (e.g., Firebase, Gmail, OpenRouter, Ollama, or built-in VidexPulse Tools)." />
+                        </div>
+                        <select
+                          value={isKnownProvider ? currentProvider : "__custom__"}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            if (val === "__custom__") {
+                              updateSelectedData({ provider: "" });
+                              return;
+                            }
+                            const nextActions = getActionsForProvider(
+                              selectedData.nodeType,
+                              val,
+                            );
+                            updateSelectedData({
+                              provider: val,
+                              action: nextActions[0]?.value ?? "",
+                            });
+                          }}
+                          className="w-full rounded-md border border-[#222b3d] bg-[#0a0d14] px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-cyan-400"
+                        >
+                          {providerOptions.map((p) => (
+                            <option key={p.value} value={p.value}>
+                              {p.label}
+                            </option>
+                          ))}
+                          <option value="__custom__">Custom provider...</option>
+                        </select>
+                        {!isKnownProvider && (
+                          <input
+                            value={selectedData.provider ?? ""}
+                            onChange={(e) =>
+                              updateSelectedData({ provider: e.target.value })
+                            }
+                            placeholder="Type custom provider (e.g. groq)"
+                            className="mt-1.5 w-full rounded-md border border-[#222b3d] bg-[#0a0d14] px-2.5 py-1.5 text-[11px] text-white focus:outline-none focus:border-cyan-400"
+                          />
+                        )}
+                        {selectedProviderObj?.description && (
+                          <p className="mt-1 text-[10px] text-slate-500">
+                            {selectedProviderObj.description}
+                          </p>
+                        )}
+                      </div>
+
+                      <div>
+                        <div className="flex items-center justify-between mb-1">
+                          <label className="text-[11px] text-slate-400">
+                            Action
+                          </label>
+                          <HelpTip text="The exact operation this node performs on the selected provider (automatically updates when you change Provider)." />
+                        </div>
+                        {actionOptions.length > 0 ? (
+                          <>
+                            <select
+                              value={isKnownAction ? currentAction : "__custom__"}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                updateSelectedData({
+                                  action: val === "__custom__" ? "" : val,
+                                });
+                              }}
+                              className="w-full rounded-md border border-[#222b3d] bg-[#0a0d14] px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-cyan-400"
+                            >
+                              {actionOptions.map((a) => (
+                                <option key={a.value} value={a.value}>
+                                  {a.label}
+                                </option>
+                              ))}
+                              <option value="__custom__">Custom action...</option>
+                            </select>
+                            {!isKnownAction && (
+                              <input
+                                value={selectedData.action ?? ""}
+                                onChange={(e) =>
+                                  updateSelectedData({ action: e.target.value })
+                                }
+                                placeholder="Type custom action name"
+                                className="mt-1.5 w-full rounded-md border border-[#222b3d] bg-[#0a0d14] px-2.5 py-1.5 text-[11px] text-white focus:outline-none focus:border-cyan-400"
+                              />
+                            )}
+                            {selectedActionObj?.description && (
+                              <p className="mt-1 text-[10px] text-slate-500">
+                                {selectedActionObj.description}
+                              </p>
+                            )}
+                          </>
+                        ) : (
+                          <input
+                            value={selectedData.action ?? ""}
+                            onChange={(e) =>
+                              updateSelectedData({ action: e.target.value })
+                            }
+                            placeholder="Type action name"
+                            className="w-full rounded-md border border-[#222b3d] bg-[#0a0d14] px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-cyan-400"
+                          />
+                        )}
+                      </div>
+                    </div>
+                  );
+                })()}
+
+                <div className="flex items-center justify-between gap-2 rounded-lg border border-[#222b3d] bg-[#0a0d14] px-3 py-2">
+                  <label className="flex items-center gap-2 text-xs text-slate-200 cursor-pointer">
                     <Brain className="h-3.5 w-3.5 text-cyan-400" />
                     Use Personal Twin Vault
-                  </span>
-                  <input
-                    type="checkbox"
-                    checked={Boolean(selectedData.usePersonalVault)}
-                    onChange={(e) =>
-                      updateSelectedData({ usePersonalVault: e.target.checked })
-                    }
-                    className="accent-cyan-400"
-                  />
-                </label>
+                    <input
+                      type="checkbox"
+                      checked={Boolean(selectedData.usePersonalVault)}
+                      onChange={(e) =>
+                        updateSelectedData({ usePersonalVault: e.target.checked })
+                      }
+                      className="accent-cyan-400 ml-1"
+                    />
+                  </label>
+                  <HelpTip text="When enabled, injects your private style rules, preferences, and learned edit history from PostgreSQL (pgvector) into this AI step." />
+                </div>
 
                 {/* Context-aware Parameters (n8n-style Node Config) */}
                 {(() => {
@@ -639,9 +751,12 @@ export function WorkflowCanvas({
                             : "HTTP / API Config"}
                         </div>
                         <div>
-                          <label className="block text-[11px] text-slate-400 mb-1">
-                            Endpoint URL
-                          </label>
+                          <div className="flex items-center justify-between mb-1">
+                            <label className="text-[11px] text-slate-400">
+                              Endpoint URL
+                            </label>
+                            <HelpTip text="Full REST URL to call. For Firestore use: https://firestore.googleapis.com/v1/projects/PROJECT/databases/(default)/documents/COLLECTION" />
+                          </div>
                           <input
                             value={typeof cfg.url === "string" ? cfg.url : ""}
                             onChange={(e) =>
@@ -656,9 +771,12 @@ export function WorkflowCanvas({
                           />
                         </div>
                         <div>
-                          <label className="block text-[11px] text-slate-400 mb-1">
-                            Method
-                          </label>
+                          <div className="flex items-center justify-between mb-1">
+                            <label className="text-[11px] text-slate-400">
+                              Method
+                            </label>
+                            <HelpTip text="HTTP verb: GET reads data, POST creates, PATCH updates fields, PUT replaces, DELETE removes." />
+                          </div>
                           <select
                             value={
                               typeof cfg.method === "string" ? cfg.method : "POST"
@@ -676,9 +794,12 @@ export function WorkflowCanvas({
                           </select>
                         </div>
                         <div>
-                          <label className="block text-[11px] text-slate-400 mb-1">
-                            Authorization Header (optional)
-                          </label>
+                          <div className="flex items-center justify-between mb-1">
+                            <label className="text-[11px] text-slate-400">
+                              Authorization Header (optional)
+                            </label>
+                            <HelpTip text="Optional auth header such as 'Bearer YOUR_TOKEN' if the endpoint or Firestore rules require authentication." />
+                          </div>
                           <input
                             value={headersObj.Authorization ?? ""}
                             onChange={(e) =>
@@ -694,9 +815,12 @@ export function WorkflowCanvas({
                           />
                         </div>
                         <div>
-                          <label className="block text-[11px] text-slate-400 mb-1">
-                            JSON Body (optional)
-                          </label>
+                          <div className="flex items-center justify-between mb-1">
+                            <label className="text-[11px] text-slate-400">
+                              JSON Body (optional)
+                            </label>
+                            <HelpTip text="JSON payload sent with POST/PATCH/PUT requests. Leave empty to forward upstream node outputs automatically." />
+                          </div>
                           <textarea
                             rows={3}
                             value={
@@ -728,9 +852,12 @@ export function WorkflowCanvas({
                           AI Agent Config
                         </div>
                         <div>
-                          <label className="block text-[11px] text-slate-400 mb-1">
-                            Instructions
-                          </label>
+                          <div className="flex items-center justify-between mb-1">
+                            <label className="text-[11px] text-slate-400">
+                              Instructions
+                            </label>
+                            <HelpTip text="Tell the AI model exactly what to do with the incoming data (e.g., summarize in 2 bullets, extract fields, or draft a reply)." />
+                          </div>
                           <textarea
                             rows={3}
                             value={
@@ -747,9 +874,12 @@ export function WorkflowCanvas({
                         </div>
                         <div className="grid grid-cols-2 gap-2">
                           <div>
-                            <label className="block text-[11px] text-slate-400 mb-1">
-                              Output Key
-                            </label>
+                            <div className="flex items-center justify-between mb-1">
+                              <label className="text-[11px] text-slate-400">
+                                Output Key
+                              </label>
+                              <HelpTip text="Field name storing this AI step's result (e.g., 'draft' or 'summary') for downstream nodes and Human Approval." />
+                            </div>
                             <input
                               value={
                                 typeof cfg.outputKey === "string"
@@ -763,9 +893,12 @@ export function WorkflowCanvas({
                             />
                           </div>
                           <div>
-                            <label className="block text-[11px] text-slate-400 mb-1">
-                              Model (opt.)
-                            </label>
+                            <div className="flex items-center justify-between mb-1">
+                              <label className="text-[11px] text-slate-400">
+                                Model (opt.)
+                              </label>
+                              <HelpTip text="Optional model override for this node only (e.g., gpt-4o-mini, llama3.2, or openai/gpt-4o-mini). Leave blank to use AI_MODEL env var." />
+                            </div>
                             <input
                               value={
                                 typeof cfg.model === "string" ? cfg.model : ""
@@ -807,9 +940,12 @@ export function WorkflowCanvas({
                           </select>
                         </div>
                         <div>
-                          <label className="block text-[11px] text-slate-400 mb-1">
-                            Goal / Prompt (optional)
-                          </label>
+                          <div className="flex items-center justify-between mb-1">
+                            <label className="text-[11px] text-slate-400">
+                              Goal / Prompt (optional)
+                            </label>
+                            <HelpTip text="Optional custom instruction for vision_extract (what objects/fields to find) or rewrite_text (desired tone/format)." />
+                          </div>
                           <input
                             value={
                               typeof cfg.goal === "string"
@@ -846,8 +982,11 @@ export function WorkflowCanvas({
                   <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-200">
                     AI-Pilot Sidebar
                   </h2>
-                  <span className="ml-auto text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
-                    Live
+                  <span className="ml-auto inline-flex items-center gap-1.5">
+                    <HelpTip text="Describe a workflow in plain English and AI-Pilot builds or updates the visual graph automatically using your configured AI provider." />
+                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                      Live
+                    </span>
                   </span>
                 </div>
 
