@@ -231,6 +231,26 @@ export function WorkflowCanvas({
     );
   };
 
+  const updateSelectedConfig = (key: string, value: unknown) => {
+    if (!selectedNodeId) return;
+    setNodes((nds) =>
+      nds.map((n) => {
+        if (n.id !== selectedNodeId) return n;
+        const d = n.data as unknown as StudioNodeData;
+        return {
+          ...n,
+          data: {
+            ...d,
+            config: {
+              ...(d.config ?? {}),
+              [key]: value,
+            },
+          },
+        };
+      }),
+    );
+  };
+
   const deleteSelectedNode = () => {
     if (!selectedNodeId) return;
     setNodes((nds) => nds.filter((n) => n.id !== selectedNodeId));
@@ -596,6 +616,226 @@ export function WorkflowCanvas({
                     className="accent-cyan-400"
                   />
                 </label>
+
+                {/* Context-aware Parameters (n8n-style Node Config) */}
+                {(() => {
+                  const providerLower = (selectedData.provider ?? "").toLowerCase();
+                  const cfg = selectedData.config ?? {};
+
+                  if (
+                    providerLower === "firebase" ||
+                    providerLower === "http" ||
+                    providerLower === "webhook"
+                  ) {
+                    const headersObj =
+                      typeof cfg.headers === "object" && cfg.headers
+                        ? (cfg.headers as Record<string, string>)
+                        : {};
+                    return (
+                      <div className="space-y-2.5 pt-2 border-t border-[#222b3d]">
+                        <div className="text-[11px] font-semibold uppercase tracking-wide text-cyan-300">
+                          {providerLower === "firebase"
+                            ? "Firebase REST Config"
+                            : "HTTP / API Config"}
+                        </div>
+                        <div>
+                          <label className="block text-[11px] text-slate-400 mb-1">
+                            Endpoint URL
+                          </label>
+                          <input
+                            value={typeof cfg.url === "string" ? cfg.url : ""}
+                            onChange={(e) =>
+                              updateSelectedConfig("url", e.target.value)
+                            }
+                            placeholder={
+                              providerLower === "firebase"
+                                ? "https://firestore.googleapis.com/v1/projects/PROJECT/databases/(default)/documents/COLLECTION"
+                                : "https://api.example.com/endpoint"
+                            }
+                            className="w-full rounded-md border border-[#222b3d] bg-[#0a0d14] px-2.5 py-1.5 text-[11px] text-white focus:outline-none focus:border-cyan-400"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] text-slate-400 mb-1">
+                            Method
+                          </label>
+                          <select
+                            value={
+                              typeof cfg.method === "string" ? cfg.method : "POST"
+                            }
+                            onChange={(e) =>
+                              updateSelectedConfig("method", e.target.value)
+                            }
+                            className="w-full rounded-md border border-[#222b3d] bg-[#0a0d14] px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-cyan-400"
+                          >
+                            <option value="GET">GET</option>
+                            <option value="POST">POST</option>
+                            <option value="PATCH">PATCH</option>
+                            <option value="PUT">PUT</option>
+                            <option value="DELETE">DELETE</option>
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block text-[11px] text-slate-400 mb-1">
+                            Authorization Header (optional)
+                          </label>
+                          <input
+                            value={headersObj.Authorization ?? ""}
+                            onChange={(e) =>
+                              updateSelectedConfig("headers", {
+                                ...headersObj,
+                                ...(e.target.value
+                                  ? { Authorization: e.target.value }
+                                  : {}),
+                              })
+                            }
+                            placeholder="Bearer YOUR_TOKEN"
+                            className="w-full rounded-md border border-[#222b3d] bg-[#0a0d14] px-2.5 py-1.5 text-[11px] text-white focus:outline-none focus:border-cyan-400"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] text-slate-400 mb-1">
+                            JSON Body (optional)
+                          </label>
+                          <textarea
+                            rows={3}
+                            value={
+                              cfg.body !== undefined
+                                ? typeof cfg.body === "string"
+                                  ? cfg.body
+                                  : JSON.stringify(cfg.body, null, 2)
+                                : ""
+                            }
+                            onChange={(e) => {
+                              try {
+                                updateSelectedConfig("body", JSON.parse(e.target.value));
+                              } catch {
+                                updateSelectedConfig("body", e.target.value);
+                              }
+                            }}
+                            placeholder='{"fields": {"status": {"stringValue": "new"}}}'
+                            className="w-full rounded-md border border-[#222b3d] bg-[#0a0d14] p-2 text-[11px] font-mono text-white focus:outline-none focus:border-cyan-400"
+                          />
+                        </div>
+                      </div>
+                    );
+                  }
+
+                  if (selectedData.nodeType === "ai_agent") {
+                    return (
+                      <div className="space-y-2.5 pt-2 border-t border-[#222b3d]">
+                        <div className="text-[11px] font-semibold uppercase tracking-wide text-indigo-300">
+                          AI Agent Config
+                        </div>
+                        <div>
+                          <label className="block text-[11px] text-slate-400 mb-1">
+                            Instructions
+                          </label>
+                          <textarea
+                            rows={3}
+                            value={
+                              typeof cfg.instructions === "string"
+                                ? cfg.instructions
+                                : ""
+                            }
+                            onChange={(e) =>
+                              updateSelectedConfig("instructions", e.target.value)
+                            }
+                            placeholder="What should the AI do with upstream data?"
+                            className="w-full rounded-md border border-[#222b3d] bg-[#0a0d14] p-2 text-xs text-white focus:outline-none focus:border-indigo-400"
+                          />
+                        </div>
+                        <div className="grid grid-cols-2 gap-2">
+                          <div>
+                            <label className="block text-[11px] text-slate-400 mb-1">
+                              Output Key
+                            </label>
+                            <input
+                              value={
+                                typeof cfg.outputKey === "string"
+                                  ? cfg.outputKey
+                                  : "draft"
+                              }
+                              onChange={(e) =>
+                                updateSelectedConfig("outputKey", e.target.value)
+                              }
+                              className="w-full rounded-md border border-[#222b3d] bg-[#0a0d14] px-2 py-1.5 text-[11px] text-white focus:outline-none focus:border-indigo-400"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[11px] text-slate-400 mb-1">
+                              Model (opt.)
+                            </label>
+                            <input
+                              value={
+                                typeof cfg.model === "string" ? cfg.model : ""
+                              }
+                              onChange={(e) =>
+                                updateSelectedConfig("model", e.target.value)
+                              }
+                              placeholder="gpt-4o-mini"
+                              className="w-full rounded-md border border-[#222b3d] bg-[#0a0d14] px-2 py-1.5 text-[11px] text-white focus:outline-none focus:border-indigo-400"
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  }
+
+                  if (providerLower === "videxpulse" && selectedData.nodeType === "app_action") {
+                    return (
+                      <div className="space-y-2.5 pt-2 border-t border-[#222b3d]">
+                        <div className="text-[11px] font-semibold uppercase tracking-wide text-emerald-300">
+                          Built-In Tool Config
+                        </div>
+                        <div>
+                          <label className="block text-[11px] text-slate-400 mb-1">
+                            Tool Action
+                          </label>
+                          <select
+                            value={selectedData.action ?? "ocr_extract_bill"}
+                            onChange={(e) =>
+                              updateSelectedData({ action: e.target.value })
+                            }
+                            className="w-full rounded-md border border-[#222b3d] bg-[#0a0d14] px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-400"
+                          >
+                            <option value="ocr_extract_bill">ocr_extract_bill</option>
+                            <option value="vision_extract">vision_extract</option>
+                            <option value="detect_spam">detect_spam</option>
+                            <option value="rewrite_text">rewrite_text</option>
+                            <option value="export_csv">export_csv</option>
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block text-[11px] text-slate-400 mb-1">
+                            Goal / Prompt (optional)
+                          </label>
+                          <input
+                            value={
+                              typeof cfg.goal === "string"
+                                ? cfg.goal
+                                : typeof cfg.prompt === "string"
+                                  ? cfg.prompt
+                                  : ""
+                            }
+                            onChange={(e) =>
+                              updateSelectedConfig(
+                                selectedData.action === "vision_extract"
+                                  ? "prompt"
+                                  : "goal",
+                                e.target.value,
+                              )
+                            }
+                            placeholder="Fix grammar / extract invoice fields..."
+                            className="w-full rounded-md border border-[#222b3d] bg-[#0a0d14] px-2.5 py-1.5 text-[11px] text-white focus:outline-none focus:border-emerald-400"
+                          />
+                        </div>
+                      </div>
+                    );
+                  }
+
+                  return null;
+                })()}
               </div>
             )}
 
