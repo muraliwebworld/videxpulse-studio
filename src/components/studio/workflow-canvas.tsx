@@ -174,6 +174,10 @@ export function WorkflowCanvas({
   );
   const [showAiPilot, setShowAiPilot] = useState(true);
   const [aiPrompt, setAiPrompt] = useState("");
+  const [aiMode, setAiMode] = useState<"create" | "modify">("create");
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiSummary, setAiSummary] = useState<string | null>(null);
+  const [aiError, setAiError] = useState<string | null>(null);
 
   const selectedNode = useMemo(
     () => nodes.find((n) => n.id === selectedNodeId) ?? null,
@@ -296,6 +300,74 @@ export function WorkflowCanvas({
       });
     } finally {
       setRunning(false);
+    }
+  };
+
+  const handleAiGenerate = async () => {
+    const prompt = aiPrompt.trim();
+    if (prompt.length < 3) {
+      setAiError("Describe what you want the workflow to do (at least 3 characters).");
+      return;
+    }
+
+    setAiLoading(true);
+    setAiError(null);
+    setAiSummary(null);
+
+    try {
+      const currentGraph = sanitizeGraph(toWorkflowGraph(nodes, edges));
+      const res = await fetch("/api/ai-pilot/graph", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          prompt,
+          mode: aiMode,
+          currentGraph: aiMode === "modify" ? currentGraph : undefined,
+          workflowName: name,
+        }),
+      });
+
+      const data = (await res.json()) as {
+        error?: string;
+        workflowName?: string;
+        summary?: string;
+        provider?: string;
+        model?: string;
+        missingConnections?: string[];
+        graph?: WorkflowGraph;
+      };
+
+      if (!res.ok || !data.graph) {
+        setAiError(data.error ?? "AI-Pilot could not generate a graph.");
+        return;
+      }
+
+      setNodes(toFlowNodes(data.graph));
+      setEdges(toFlowEdges(data.graph));
+      if (data.workflowName && aiMode === "create") {
+        setName(data.workflowName);
+      }
+      setSelectedNodeId(null);
+
+      const missingNote =
+        data.missingConnections && data.missingConnections.length > 0
+          ? ` Connect: ${data.missingConnections.join(", ")}.`
+          : "";
+      setAiSummary(
+        `${data.summary ?? "Graph updated."}${missingNote}${
+          data.provider ? ` (${data.provider} · ${data.model})` : ""
+        }`,
+      );
+      setStatus({
+        kind: "ok",
+        text: "AI-Pilot updated your canvas. Click Validate & Save to persist.",
+      });
+    } catch (err) {
+      setAiError(
+        err instanceof Error ? err.message : "Network error calling AI-Pilot.",
+      );
+    } finally {
+      setAiLoading(false);
     }
   };
 
@@ -534,32 +606,71 @@ export function WorkflowCanvas({
                   <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-200">
                     AI-Pilot Sidebar
                   </h2>
-                  <span className="ml-auto text-[10px] px-1.5 py-0.5 rounded bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">
-                    Week 3
+                  <span className="ml-auto text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                    Live
                   </span>
                 </div>
 
-                <p className="text-xs text-slate-400 leading-relaxed mb-4">
-                  In Week 3, this panel connects to{" "}
-                  <code className="text-cyan-300">POST /api/ai-pilot/graph</code>{" "}
-                  using Vercel AI SDK <code className="text-cyan-300">streamObject</code>{" "}
-                  to generate and modify React Flow graphs from plain English.
+                <p className="text-xs text-slate-400 leading-relaxed mb-3">
+                  Describe your automation in plain English. Works with{" "}
+                  <strong className="text-slate-200">OpenAI</strong>,{" "}
+                  <strong className="text-slate-200">OpenRouter</strong>,{" "}
+                  <strong className="text-slate-200">Ollama</strong>, or any custom provider.
                 </p>
+
+                <div className="grid grid-cols-2 gap-1 rounded-lg bg-[#0a0d14] p-1 mb-3">
+                  <button
+                    type="button"
+                    onClick={() => setAiMode("create")}
+                    className={`py-1 text-[11px] font-medium rounded-md transition ${
+                      aiMode === "create"
+                        ? "bg-indigo-500/30 text-indigo-200"
+                        : "text-slate-400 hover:text-slate-200"
+                    }`}
+                  >
+                    Create New
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAiMode("modify")}
+                    className={`py-1 text-[11px] font-medium rounded-md transition ${
+                      aiMode === "modify"
+                        ? "bg-indigo-500/30 text-indigo-200"
+                        : "text-slate-400 hover:text-slate-200"
+                    }`}
+                  >
+                    Modify Canvas
+                  </button>
+                </div>
+
+                {aiSummary && (
+                  <div className="mb-3 rounded-lg border border-emerald-500/30 bg-emerald-950/30 p-2.5 text-[11px] text-emerald-200">
+                    {aiSummary}
+                  </div>
+                )}
+
+                {aiError && (
+                  <div className="mb-3 rounded-lg border border-rose-500/30 bg-rose-950/30 p-2.5 text-[11px] text-rose-200">
+                    {aiError}
+                  </div>
+                )}
 
                 <div className="mt-auto space-y-2">
                   <textarea
-                    rows={3}
+                    rows={4}
                     value={aiPrompt}
                     onChange={(e) => setAiPrompt(e.target.value)}
-                    placeholder="e.g., Every morning, summarize my unread client emails using my saved tone guide and draft replies..."
+                    placeholder="e.g., Extract bill amount with OCR, pause for my approval, save to Firebase, and email me a summary..."
                     className="w-full rounded-lg border border-[#222b3d] bg-[#0a0d14] p-2.5 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-indigo-400 resize-none"
                   />
                   <button
                     type="button"
-                    disabled
-                    className="w-full rounded-lg bg-indigo-500/40 text-indigo-200 text-xs font-medium py-2 cursor-not-allowed"
+                    disabled={aiLoading}
+                    onClick={handleAiGenerate}
+                    className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg bg-indigo-500 hover:bg-indigo-400 disabled:opacity-60 text-white text-xs font-medium py-2 transition"
                   >
-                    Generate Graph (Coming in Week 3)
+                    <Sparkles className="h-3.5 w-3.5" />
+                    {aiLoading ? "Generating Graph..." : "Generate Graph"}
                   </button>
                 </div>
               </div>

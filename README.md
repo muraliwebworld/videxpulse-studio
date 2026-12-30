@@ -2,6 +2,7 @@
 
 Adaptive AI workflow automation workspace for solo creators and developers. Instead of static, stateless templates, VidexPulse Studio pairs a visual **React Flow** canvas with a private **Personal Twin Context Vault** (`pgvector`), an **AI-Pilot** prompt-to-graph sidebar, and durable **Inngest** execution.
 
+- **How It Works Guide (with Firebase & AI-Pilot examples):** [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md)
 - **Product & Roadmap Plan:** [PLAN.md](PLAN.md)
 - **Technical Specs:** [docs/specs/](docs/specs/)
   - [01 — Drizzle ORM & `pgvector` Schema](docs/specs/01-drizzle-pgvector-schema.md)
@@ -20,7 +21,8 @@ Adaptive AI workflow automation workspace for solo creators and developers. Inst
 | **Database & Vector Memory** | Self-hosted Docker PostgreSQL (`pgvector/pgvector:pg18`) + Drizzle ORM (`node-postgres`) | Week 1 ✅ |
 | **Schema & DAG Validation** | Zod (`WorkflowGraphSchema`) + Kahn's topological sort | Week 1 ✅ |
 | **App Connectors & Runner** | Composio (OAuth) + Inngest durable execution | Week 2 ✅ |
-| **AI-Pilot Sidebar** | Vercel AI SDK (`streamObject`) | Week 3 (Planned) |
+| **AI-Pilot Sidebar** | Multi-provider (`openai`, `openrouter`, `ollama`, custom) | Week 3 ✅ |
+| **Productivity Tool Kit** | Bill OCR → DB/CSV, Vision Finder, Spam Detector, Grammar Fixer | ✅ |
 | **Personal Twin Vault** | `pgvector` HNSW similarity + "Learn from my edits" loop | Week 4 (Planned) |
 
 ---
@@ -60,7 +62,11 @@ Copy `.env.example` to `.env.local` for local dev, or configure these in **Cooli
 | `COMPOSIO_API_KEY` | Week 2+ | OAuth integrations (GitHub, X, Gmail, Notion, YouTube) | *(leave empty in Week 1)* |
 | `INNGEST_EVENT_KEY` | Week 2+ | Durable workflow execution event key | *(leave empty in Week 1)* |
 | `INNGEST_SIGNING_KEY` | Week 2+ | Inngest webhook signing secret | *(leave empty in Week 1)* |
-| `OPENAI_API_KEY` | Week 3+ | LLM calls & embeddings for AI-Pilot and Personal Twin | *(leave empty in Week 1)* |
+| `AI_PROVIDER` | Week 2+ | `openai`, `openrouter`, `ollama`, or any custom provider name (e.g. `groq`) | `openrouter` |
+| `AI_BASE_URL` | Optional | Custom OpenAI-compatible base URL (required for `custom` & remote `ollama`) | `http://localhost:11434/v1` |
+| `AI_API_KEY` | Week 2+ | API key for the active provider (not needed for local `ollama`) | `sk-or-...` |
+| `AI_MODEL` | Optional | Model name for the active provider | `llama3.2` / `gpt-4o-mini` |
+| `OPENAI_API_KEY` | Optional | Shorthand fallback if `AI_PROVIDER` is empty | *(leave empty if using `AI_API_KEY`)* |
 
 ---
 

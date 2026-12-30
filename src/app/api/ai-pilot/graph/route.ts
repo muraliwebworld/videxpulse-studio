@@ -1,0 +1,131 @@
+import { and, eq } from "drizzle-orm";
+import { getDb, isDatabaseConfigured } from "@/db";
+import { appConnections, contextMemories } from "@/db/schema";
+import { getSession } from "@/lib/auth";
+import { generateChatCompletion } from "@/lib/ai/provider";
+import {
+  AiPilotGraphRequestSchema,
+  AiPilotGraphResponseSchema,
+} from "@/lib/ai-pilot/schema";
+import { buildAiPilotSystemPrompt } from "@/lib/ai-pilot/prompts";
+import { sanitizeGraph, topologicalSort } from "@/lib/workflow/validate-graph";
+
+export const maxDuration = 45;
+
+function extractJsonObject(raw: string): unknown {
+  const trimmed = raw.trim();
+  const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  const candidate = fenced ? fenced[1].trim() : trimmed;
+  const start = candidate.indexOf("{");
+  const end = candidate.lastIndexOf("}");
+  if (start === -1 || end === -1) {
+    throw new Error("AI response did not contain a valid JSON object.");
+  }
+  return JSON.parse(candidate.slice(start, end + 1));
+}
+
+function autoLayoutLeftToRight<
+  T extends { nodes: { position: { x: number; y: number } }[] },
+>(graph: T): T {
+  return {
+    ...graph,
+    nodes: graph.nodes.map((node, idx) => ({
+      ...node,
+      position: { x: 80 + idx * 300, y: 180 },
+    })),
+  };
+}
+
+export async function POST(req: Request) {
+  try {
+    const body = await req.json();
+    const parsed = AiPilotGraphRequestSchema.safeParse(body);
+    if (!parsed.success) {
+      return Response.json(
+        { error: "Invalid AI-Pilot request", details: parsed.error.flatten() },
+        { status: 400 },
+      );
+    }
+
+    const { prompt, mode, currentGraph } = parsed.data;
+    let connectedProviders: string[] = [];
+    let toneRules: string[] = [];
+
+    const session = await getSession();
+    if (session?.user?.id && isDatabaseConfigured()) {
+      const db = getDb();
+      const [connections, toneRows] = await Promise.all([
+        db
+          .select({ provider: appConnections.provider })
+          .from(appConnections)
+          .where(
+            and(
+              eq(appConnections.userId, session.user.id),
+              eq(appConnections.status, "connected"),
+            ),
+          ),
+        db
+          .select({ content: contextMemories.content })
+          .from(contextMemories)
+          .where(
+            and(
+              eq(contextMemories.userId, session.user.id),
+              eq(contextMemories.isActive, true),
+              eq(contextMemories.kind, "tone"),
+            ),
+          )
+          .limit(5),
+      ]);
+
+      connectedProviders = [...new Set(connections.map((c) => c.provider))];
+      toneRules = toneRows.map((r) => r.content);
+    }
+
+    const userPrompt =
+      mode === "modify" && currentGraph
+        ? `Current workflow graph:\n${JSON.stringify(currentGraph, null, 2)}\n\nRequested change:\n${prompt}`
+        : prompt;
+
+    const result = await generateChatCompletion({
+      system: buildAiPilotSystemPrompt({
+        connectedProviders,
+        toneRules,
+        mode,
+      }),
+      user: userPrompt,
+      temperature: 0.2,
+    });
+
+    if (result.mode === "simulated") {
+      return Response.json(
+        {
+          error:
+            "No AI provider configured yet. Set AI_PROVIDER / AI_API_KEY / AI_BASE_URL / AI_MODEL (OpenAI, OpenRouter, Ollama, or custom) in Coolify to generate live graphs.",
+        },
+        { status: 503 },
+      );
+    }
+
+    const rawJson = extractJsonObject(result.text);
+    const validated = AiPilotGraphResponseSchema.parse(rawJson);
+    const cleanGraph = autoLayoutLeftToRight(sanitizeGraph(validated.graph));
+    topologicalSort(cleanGraph);
+
+    return Response.json({
+      ...validated,
+      graph: cleanGraph,
+      provider: result.provider,
+      model: result.model,
+    });
+  } catch (err) {
+    return Response.json(
+      {
+        error:
+          err instanceof Error
+            ? err.message
+            : "AI-Pilot could not generate a valid workflow graph.",
+      },
+      { status: 500 },
+    );
+  }
+}

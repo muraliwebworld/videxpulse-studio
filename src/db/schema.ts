@@ -277,3 +277,35 @@ export const outputDiffs = pgTable(
     index("output_diffs_workflow_id_idx").on(t.workflowId),
   ],
 );
+
+// --- Extracted Bills / Receipts (Matches VidexPulseExpenseTracker Android schema) ---
+
+export const extractedRecords = pgTable(
+  "extracted_records",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    sourceWorkflowId: uuid("source_workflow_id").references(() => workflows.id, {
+      onDelete: "set null",
+    }),
+    sourceType: text("source_type").default("manual").notNull(), // "ocr_text" | "vision" | "email" | "webhook" | "manual"
+    merchantName: text("merchant_name").notNull(),
+    amount: text("amount").notNull(), // Stored as fixed decimal string for exact currency math
+    currency: text("currency").default("INR").notNull(),
+    billingCycle: text("billing_cycle").default("Monthly").notNull(),
+    category: text("category").default("General").notNull(),
+    isRecurring: boolean("is_recurring").default(false).notNull(),
+    receiptDate: text("receipt_date"), // ISO YYYY-MM-DD
+    nextRenewalDate: text("next_renewal_date"), // ISO YYYY-MM-DD
+    confidence: text("confidence").default("0.50").notNull(),
+    rawText: text("raw_text").default("").notNull(),
+    metadataJson: jsonb("metadata_json").$type<Record<string, unknown>>().default({}).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [
+    index("extracted_records_user_id_idx").on(t.userId),
+    index("extracted_records_user_date_idx").on(t.userId, t.receiptDate),
+  ],
+);
