@@ -216,26 +216,38 @@ function WorkflowCanvasInner({
   const [aiPrompt, setAiPrompt] = useState("");
   const [aiLoading, setAiLoading] = useState(false);
   const [aiProgress, setAiProgress] = useState(0);
+  const [aiElapsed, setAiElapsed] = useState(0);
   const [aiStage, setAiStage] = useState("Thinking...");
   const [aiSummary, setAiSummary] = useState<string | null>(null);
   const [aiError, setAiError] = useState<string | null>(null);
 
-  // Smooth progress bar simulation while AI-Pilot builds the graph
+  // Realistic elapsed-time progress bar (CPU Ollama models often take 30-75s)
   useEffect(() => {
     if (!aiLoading) {
       setAiProgress(0);
+      setAiElapsed(0);
       return;
     }
-    setAiProgress(12);
+    const started = Date.now();
+    setAiProgress(8);
+    setAiElapsed(0);
     setAiStage("Sending requirement to AI-Pilot...");
     const timer = setInterval(() => {
-      setAiProgress((prev) => {
-        const next = prev < 88 ? prev + Math.max(2, Math.round((90 - prev) * 0.14)) : 90;
-        if (next >= 65) setAiStage("Validating DAG & laying out nodes...");
-        else if (next >= 30) setAiStage("Generating workflow nodes & connections...");
-        return next;
-      });
-    }, 550);
+      const secs = Math.floor((Date.now() - started) / 1000);
+      setAiElapsed(secs);
+      // Smooth asymptotic curve that reaches ~80% around 45s and ~92% around 90s
+      const pct = Math.min(94, Math.round(8 + 87 * (1 - Math.exp(-secs / 32))));
+      setAiProgress(pct);
+      if (secs < 6) {
+        setAiStage("Loading model & analyzing your prompt...");
+      } else if (secs < 25) {
+        setAiStage("Generating workflow nodes & connections...");
+      } else if (secs < 55) {
+        setAiStage("Still generating on local AI model...");
+      } else {
+        setAiStage("Finishing JSON output & validating DAG...");
+      }
+    }, 500);
     return () => clearInterval(timer);
   }, [aiLoading]);
 
@@ -778,7 +790,10 @@ function WorkflowCanvasInner({
                     style={{ width: `${aiProgress}%` }}
                   />
                 </div>
-                <p className="text-[11px] text-slate-400">{aiStage}</p>
+                <div className="flex items-center justify-between text-[11px] text-slate-400">
+                  <span>{aiStage}</span>
+                  <span className="font-mono text-slate-300">{aiElapsed}s</span>
+                </div>
               </div>
             </div>
           )}
@@ -1260,8 +1275,8 @@ function WorkflowCanvasInner({
               {aiLoading && (
                 <div className="space-y-1">
                   <div className="flex justify-between text-[10px] text-cyan-300 font-mono">
-                    <span>{aiStage}</span>
-                    <span>{aiProgress}%</span>
+                    <span className="truncate pr-2">{aiStage}</span>
+                    <span>{aiProgress}% · {aiElapsed}s</span>
                   </div>
                   <div className="h-1.5 w-full rounded-full bg-[#0a0d14] overflow-hidden border border-[#222b3d]">
                     <div
