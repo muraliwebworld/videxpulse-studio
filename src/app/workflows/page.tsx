@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Workflow, ArrowRight, Sparkles } from "lucide-react";
+import { Workflow, Sparkles } from "lucide-react";
 import { getSession } from "@/lib/auth";
 import { listWorkflows } from "@/app/actions/workflows";
 import { WorkflowsHeaderActions } from "@/components/workflows/workflows-header";
+import { WorkflowCard } from "@/components/workflows/workflow-card";
 
 export default async function WorkflowsPage() {
   const session = await getSession();
@@ -56,35 +57,7 @@ export default async function WorkflowsPage() {
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {rows.map((wf) => (
-              <Link
-                key={wf.id}
-                href={`/studio/${wf.id}`}
-                className="group rounded-xl border border-[#222b3d] bg-[#111622] hover:border-cyan-500/50 p-5 transition flex flex-col justify-between"
-              >
-                <div>
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-[10px] font-medium uppercase tracking-wide px-2 py-0.5 rounded bg-slate-800 text-slate-300">
-                      {wf.status}
-                    </span>
-                    <span className="text-[11px] text-slate-500">v{wf.version}</span>
-                  </div>
-                  <h3 className="font-semibold text-white group-hover:text-cyan-300 transition">
-                    {wf.name}
-                  </h3>
-                  {wf.description && (
-                    <p className="text-xs text-slate-400 mt-1 line-clamp-2">
-                      {wf.description}
-                    </p>
-                  )}
-                </div>
-
-                <div className="mt-4 pt-3 border-t border-[#222b3d] flex items-center justify-between text-xs text-slate-400">
-                  <span>
-                    Updated {new Date(wf.updatedAt).toLocaleDateString()}
-                  </span>
-                  <ArrowRight className="h-3.5 w-3.5 group-hover:translate-x-0.5 transition" />
-                </div>
-              </Link>
+              <WorkflowCard key={wf.id} wf={wf} />
             ))}
           </div>
         )}

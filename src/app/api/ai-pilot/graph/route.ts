@@ -9,6 +9,7 @@ import {
 } from "@/lib/ai-pilot/schema";
 import { buildAiPilotSystemPrompt } from "@/lib/ai-pilot/prompts";
 import { sanitizeGraph, topologicalSort } from "@/lib/workflow/validate-graph";
+import type { WorkflowGraph } from "@/lib/workflow/schema";
 
 export const maxDuration = 45;
 
@@ -34,6 +35,71 @@ function autoLayoutLeftToRight<
       position: { x: 80 + idx * 300, y: 180 },
     })),
   };
+}
+
+/**
+ * Fixes common slips made by small local models (e.g., qwen2.5:3b):
+ * - Replaces accidental "firebase" with "postgresql" or "videxpulse" when user didn't ask for Firebase
+ * - Moves "ocr_extract_bill" out of trigger into proper "app_action" (provider: "videxpulse")
+ * - Normalizes "show confirmation" steps to provider: "videxpulse", action: "show_confirmation"
+ */
+function normalizeAiGraph(graph: WorkflowGraph, prompt: string): WorkflowGraph {
+  const lowerPrompt = prompt.toLowerCase();
+  const userAskedFirebase = /firebase|firestore/.test(lowerPrompt);
+  const userAskedPostgres = /postgres|postgresql|database|\bdb\b|table/.test(lowerPrompt);
+
+  const nodes = graph.nodes.map((node) => {
+    const label = node.data.label.toLowerCase();
+    const provider = (node.data.provider ?? "").toLowerCase();
+    const action = (node.data.action ?? "").toLowerCase();
+
+    if (
+      provider === "ocr_extract_bill" ||
+      action === "extract_bill_amount" ||
+      action === "ocr_extract_bill"
+    ) {
+      return {
+        ...node,
+        type: "app_action" as const,
+        data: {
+          ...node.data,
+          provider: "videxpulse",
+          action: "ocr_extract_bill",
+        },
+      };
+    }
+
+    if (label.includes("confirm") || action.includes("confirm")) {
+      return {
+        ...node,
+        type: "app_action" as const,
+        data: {
+          ...node.data,
+          provider: "videxpulse",
+          action: "show_confirmation",
+        },
+      };
+    }
+
+    if (!userAskedFirebase && provider === "firebase") {
+      return {
+        ...node,
+        data: {
+          ...node.data,
+          provider: "postgresql",
+          action: label.includes("create") || label.includes("new table")
+            ? "create_table"
+            : userAskedPostgres
+              ? "save_record"
+              : "save_record",
+        },
+      };
+    }
+
+    return node;
+  });
+
+  return { nodes, edges: graph.edges };
 }
 
 export async function POST(req: Request) {
@@ -108,7 +174,8 @@ export async function POST(req: Request) {
 
     const rawJson = extractJsonObject(result.text);
     const validated = AiPilotGraphResponseSchema.parse(rawJson);
-    const cleanGraph = autoLayoutLeftToRight(sanitizeGraph(validated.graph));
+    const normalized = normalizeAiGraph(validated.graph, prompt);
+    const cleanGraph = autoLayoutLeftToRight(sanitizeGraph(normalized));
     topologicalSort(cleanGraph);
 
     return Response.json({

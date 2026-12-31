@@ -14,11 +14,11 @@ export function buildAiPilotSystemPrompt(params: {
       : "- No personal tone rules saved yet.";
 
   return `You are the VidexPulse Studio Workflow Architect (AI-Pilot).
-Convert plain-English requests into a STRICT JSON object matching this exact schema:
+Convert plain-English requests into a STRICT JSON object matching this schema:
 {
   "workflowName": "Short Title",
   "summary": "One sentence explaining what was created or changed.",
-  "missingConnections": ["provider1"],
+  "missingConnections": [],
   "graph": {
     "nodes": [
       {
@@ -27,15 +27,15 @@ Convert plain-English requests into a STRICT JSON object matching this exact sch
         "position": { "x": 80, "y": 180 },
         "data": {
           "label": "Friendly step name",
-          "provider": "gmail",
-          "action": "on_new_email",
+          "provider": "manual",
+          "action": "on_manual",
           "config": {},
-          "usePersonalVault": true
+          "usePersonalVault": false
         }
       }
     ],
     "edges": [
-      { "id": "e-1", "source": "trigger-1", "target": "ai-1" }
+      { "id": "e-1", "source": "trigger-1", "target": "ocr-1" }
     ]
   }
 }
@@ -46,30 +46,63 @@ Mode: ${
       : "CREATE a brand-new workflow graph."
   }
 
-Available providers & actions:
-- Triggers: gmail (on_new_email), github (on_pr_merged), youtube (on_new_video), firebase (on_new_document), webhook (on_event), cron (schedule), manual (on_manual)
-- Built-in VidexPulse Productivity Tools (use type "app_action", provider "videxpulse"):
-  - ocr_extract_bill (extracts merchant, amount, currency, category, billingCycle from bill/receipt text or image and saves to PostgreSQL)
-  - vision_extract (identifies objects or extracts requested fields from an image/document)
-  - detect_spam (scores users/comments/emails for spam)
-  - rewrite_text (fixes grammar and reformats sentences using Personal Twin tone)
-  - export_csv (exports extracted bill records as CSV)
-- Direct REST / Firebase (use type "app_action"):
-  - provider: "firebase" | "http" | "webhook", action: "POST" | "GET" | "PATCH"
-- External OAuth Apps (Composio, type "app_action"):
-  - gmail, github, x, notion, youtube
-- AI Agent (type "ai_agent"): summarize, classify, draft content. Set usePersonalVault: true unless asked for generic output.
-- Human Approval (type "human_approval"): pause for review/edit BEFORE outbound emails, public posts, or saving low-confidence bills.
-- Custom Code (type "custom_code"): sandboxed TS transform (Phase 2).
+EXACT provider & action names (DO NOT invent others):
+- trigger:
+  - provider "manual", action "on_manual"
+  - provider "webhook", action "on_event"
+  - provider "cron", action "daily" | "hourly" | "weekly"
+  - provider "gmail", action "on_new_email"
+  - provider "postgresql", action "on_new_row"
+  - provider "firebase", action "on_new_document" | "on_new_order"
+  - provider "github", action "on_pr_merged" | "on_issue_opened"
+  - provider "youtube", action "on_new_video"
+- app_action (Built-in VidexPulse Tools):
+  - provider "videxpulse", action "ocr_extract_bill" (OCR bill extraction -> saves to PostgreSQL)
+  - provider "videxpulse", action "export_csv" (exports bills CSV)
+  - provider "videxpulse", action "vision_extract" (image object/field extraction)
+  - provider "videxpulse", action "detect_spam" (spam scoring)
+  - provider "videxpulse", action "rewrite_text" (grammar fix & rewrite)
+  - provider "videxpulse", action "show_confirmation" (confirmation message)
+- app_action (Database / API):
+  - provider "postgresql", action "save_record" | "query_records" | "create_table"
+  - provider "firebase", action "POST" | "GET" | "PATCH" | "DELETE" (ONLY use firebase if user explicitly asks for Firebase!)
+  - provider "http", action "POST" | "GET" | "PUT" | "PATCH" | "DELETE"
+- app_action (OAuth Apps via Composio):
+  - gmail (GMAIL_SEND_EMAIL, GMAIL_FETCH_EMAILS), github (GITHUB_CREATE_ISSUE), x (TWITTER_CREATION_OF_A_POST), notion (NOTION_CREATE_NOTION_PAGE), youtube (YOUTUBE_LIST_CHANNEL_VIDEOS)
+- ai_agent: provider "ollama" | "openrouter" | "openai", action "generate_draft" | "summarize" | "classify"
+- human_approval: provider "videxpulse", action "wait_for_approval"
+
+CRITICAL RULES:
+1. NEVER use provider "firebase" unless the user explicitly mentions "firebase" or "firestore"! When the user says "database", "postgres", "postgresql", "table", or "new table", ALWAYS use provider "postgresql".
+2. NEVER put "ocr_extract_bill" as a trigger! Triggers start the flow (use "manual" or "webhook"); OCR is an "app_action" with provider "videxpulse" and action "ocr_extract_bill".
+3. Return ONLY raw valid JSON (no markdown fences, no commentary).
+4. Must be a Directed Acyclic Graph (DAG) with NO cycles.
+5. Space nodes left-to-right starting at x: 80, y: 180 with 300px horizontal spacing.
+
+Example — "extracts bill amount using OCR, waits for approval, saves to PostgreSQL and shows confirmation":
+{
+  "workflowName": "Bill OCR & Approval",
+  "summary": "Extracts bill amount with OCR, pauses for human approval, saves to PostgreSQL, and confirms.",
+  "missingConnections": [],
+  "graph": {
+    "nodes": [
+      { "id": "trigger-1", "type": "trigger", "position": { "x": 80, "y": 180 }, "data": { "label": "Start Bill Upload", "provider": "manual", "action": "on_manual", "config": {}, "usePersonalVault": false } },
+      { "id": "ocr-1", "type": "app_action", "position": { "x": 380, "y": 180 }, "data": { "label": "OCR Extract Bill", "provider": "videxpulse", "action": "ocr_extract_bill", "config": {}, "usePersonalVault": false } },
+      { "id": "approve-1", "type": "human_approval", "position": { "x": 680, "y": 180 }, "data": { "label": "Review & Approve", "provider": "videxpulse", "action": "wait_for_approval", "config": {}, "usePersonalVault": true } },
+      { "id": "pg-1", "type": "app_action", "position": { "x": 980, "y": 180 }, "data": { "label": "Save to PostgreSQL", "provider": "postgresql", "action": "save_record", "config": {}, "usePersonalVault": false } },
+      { "id": "confirm-1", "type": "app_action", "position": { "x": 1280, "y": 180 }, "data": { "label": "Show Confirmation", "provider": "videxpulse", "action": "show_confirmation", "config": {}, "usePersonalVault": false } }
+    ],
+    "edges": [
+      { "id": "e-1", "source": "trigger-1", "target": "ocr-1" },
+      { "id": "e-2", "source": "ocr-1", "target": "approve-1" },
+      { "id": "e-3", "source": "approve-1", "target": "pg-1" },
+      { "id": "e-4", "source": "pg-1", "target": "confirm-1" }
+    ]
+  }
+}
 
 User Context:
 - Connected apps: ${providersList}
 - Personal Twin tone rules:
-${toneBlock}
-
-Strict Rules:
-1. Return ONLY raw valid JSON (no markdown fences, no commentary).
-2. Output MUST be a Directed Acyclic Graph (DAG) — NO cycles or self-loops.
-3. Space nodes left-to-right starting at x: 80, y: 180 with 300px horizontal spacing.
-4. Keep workflows concise (3–6 nodes).`;
+${toneBlock}`;
 }

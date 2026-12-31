@@ -14,7 +14,6 @@ import {
   topologicalSort,
   CycleDetectedError,
 } from "@/lib/workflow/validate-graph";
-import { STARTER_WORKFLOW_GRAPH } from "@/lib/workflow/templates";
 
 export async function listWorkflows() {
   if (!isDatabaseConfigured()) return [];
@@ -56,7 +55,7 @@ export async function createWorkflow(input?: {
   const userId = await requireUserId();
   const db = getDb();
 
-  const rawGraph = input?.graph ?? STARTER_WORKFLOW_GRAPH;
+  const rawGraph = input?.graph ?? { nodes: [], edges: [] };
   const parsed = WorkflowGraphSchema.parse(rawGraph);
   const cleanGraph = sanitizeGraph(parsed);
   topologicalSort(cleanGraph);

@@ -106,6 +106,41 @@ export async function executeAppActionNode(params: {
         downloadUrl: "/api/reports/csv",
       };
     }
+
+    if (action === "show_confirmation") {
+      return {
+        mode: "confirmed",
+        message:
+          typeof node.data.config.message === "string" && node.data.config.message.trim()
+            ? node.data.config.message.trim()
+            : "Workflow completed successfully.",
+        upstreamKeys: Object.keys(upstreamOutputs),
+      };
+    }
+  }
+
+  // --- Mode 0b: Direct PostgreSQL App Database Actions ---
+  if (provider === "postgresql" || provider === "postgres") {
+    const db = getDb();
+    if (action === "query_records") {
+      const rows = await db
+        .select()
+        .from(extractedRecords)
+        .where(eq(extractedRecords.userId, userId))
+        .limit(50);
+      return { mode: "live", provider: "postgresql", rowCount: rows.length, rows };
+    }
+
+    return {
+      mode: "live",
+      provider: "postgresql",
+      action,
+      message:
+        action === "create_table"
+          ? "Custom tables are managed via Drizzle migrations. Records are saved in extracted_records."
+          : "Record data passed to PostgreSQL handler.",
+      upstreamKeys: Object.keys(upstreamOutputs),
+    };
   }
 
   // --- Mode 1: Direct HTTP / Firebase REST API ---
