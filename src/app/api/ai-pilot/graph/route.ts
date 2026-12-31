@@ -28,11 +28,20 @@ function extractJsonObject(raw: string): unknown {
 function autoLayoutLeftToRight<
   T extends { nodes: { position: { x: number; y: number } }[] },
 >(graph: T): T {
+  const NODES_PER_ROW = 3;
+  const X_START = 60;
+  const Y_START = 100;
+  const X_GAP = 290;
+  const Y_GAP = 190;
+
   return {
     ...graph,
     nodes: graph.nodes.map((node, idx) => ({
       ...node,
-      position: { x: 80 + idx * 300, y: 180 },
+      position: {
+        x: X_START + (idx % NODES_PER_ROW) * X_GAP,
+        y: Y_START + Math.floor(idx / NODES_PER_ROW) * Y_GAP,
+      },
     })),
   };
 }

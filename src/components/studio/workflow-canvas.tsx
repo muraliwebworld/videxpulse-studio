@@ -1,15 +1,17 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ReactFlow,
+  ReactFlowProvider,
   Background,
   Controls,
   addEdge,
   useNodesState,
   useEdgesState,
+  useReactFlow,
   type Connection,
   type Edge,
   type Node,
@@ -173,15 +175,28 @@ type PendingConfirm =
   | { kind: "delete_node" }
   | { kind: "save_node" };
 
-export function WorkflowCanvas({
+function wrapNodesIntoRows(nodes: Node[], cols = 3): Node[] {
+  return nodes.map((node, idx) => ({
+    ...node,
+    position: {
+      x: 60 + (idx % cols) * 290,
+      y: 100 + Math.floor(idx / cols) * 190,
+    },
+  }));
+}
+
+function WorkflowCanvasInner({
   workflowId,
   initialName,
   initialGraph,
   isDemo,
 }: Props) {
   const router = useRouter();
+  const { fitView } = useReactFlow();
   const [name, setName] = useState(initialName);
-  const [nodes, setNodes, onNodesChange] = useNodesState(toFlowNodes(initialGraph));
+  const [nodes, setNodes, onNodesChange] = useNodesState(
+    wrapNodesIntoRows(toFlowNodes(initialGraph)),
+  );
   const [edges, setEdges, onEdgesChange] = useEdgesState(toFlowEdges(initialGraph));
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [nodeDirty, setNodeDirty] = useState(false);
@@ -199,8 +214,38 @@ export function WorkflowCanvas({
   const [showAiPilot, setShowAiPilot] = useState(true);
   const [aiPrompt, setAiPrompt] = useState("");
   const [aiLoading, setAiLoading] = useState(false);
+  const [aiProgress, setAiProgress] = useState(0);
+  const [aiStage, setAiStage] = useState("Thinking...");
   const [aiSummary, setAiSummary] = useState<string | null>(null);
   const [aiError, setAiError] = useState<string | null>(null);
+
+  // Smooth progress bar simulation while AI-Pilot builds the graph
+  useEffect(() => {
+    if (!aiLoading) {
+      setAiProgress(0);
+      return;
+    }
+    setAiProgress(12);
+    setAiStage("Sending requirement to AI-Pilot...");
+    const timer = setInterval(() => {
+      setAiProgress((prev) => {
+        const next = prev < 88 ? prev + Math.max(2, Math.round((90 - prev) * 0.14)) : 90;
+        if (next >= 65) setAiStage("Validating DAG & laying out nodes...");
+        else if (next >= 30) setAiStage("Generating workflow nodes & connections...");
+        return next;
+      });
+    }, 550);
+    return () => clearInterval(timer);
+  }, [aiLoading]);
+
+  // Refit viewport whenever inspector / AI-Pilot panels toggle so nodes never hide behind panels
+  useEffect(() => {
+    if (nodes.length === 0) return;
+    const t = setTimeout(() => {
+      fitView({ padding: 0.18, duration: 250 });
+    }, 80);
+    return () => clearTimeout(t);
+  }, [selectedNodeId, showAiPilot, nodes.length, fitView]);
 
   const isEmpty = nodes.length === 0;
   const aiMode: "create" | "modify" = isEmpty ? "create" : "modify";
@@ -433,8 +478,9 @@ export function WorkflowCanvas({
         return;
       }
 
-      setNodes(toFlowNodes(data.graph));
+      setNodes(wrapNodesIntoRows(toFlowNodes(data.graph)));
       setEdges(toFlowEdges(data.graph));
+      setAiProgress(100);
       if (data.workflowName && aiMode === "create") {
         setName(data.workflowName);
       }
@@ -677,6 +723,28 @@ export function WorkflowCanvas({
                     </div>
                   </div>
                 )}
+              </div>
+            </div>
+          )}
+
+          {/* AI-Pilot Progress Bar Overlay */}
+          {aiLoading && (
+            <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#0a0d14]/65 backdrop-blur-[2px]">
+              <div className="w-80 rounded-2xl border border-indigo-500/40 bg-[#111622] p-5 shadow-2xl space-y-3">
+                <div className="flex items-center justify-between text-xs font-medium">
+                  <span className="inline-flex items-center gap-2 text-indigo-200">
+                    <Sparkles className="h-4 w-4 text-cyan-400 animate-pulse" />
+                    AI-Pilot is building your graph
+                  </span>
+                  <span className="text-cyan-300 font-mono">{aiProgress}%</span>
+                </div>
+                <div className="h-2 w-full rounded-full bg-[#0a0d14] overflow-hidden border border-[#222b3d]">
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-indigo-500 via-cyan-400 to-emerald-400 transition-all duration-500 ease-out"
+                    style={{ width: `${aiProgress}%` }}
+                  />
+                </div>
+                <p className="text-[11px] text-slate-400">{aiStage}</p>
               </div>
             </div>
           )}
@@ -1226,5 +1294,13 @@ export function WorkflowCanvas({
         onCancel={() => setPendingConfirm(null)}
       />
     </div>
+  );
+}
+
+export function WorkflowCanvas(props: Props) {
+  return (
+    <ReactFlowProvider>
+      <WorkflowCanvasInner {...props} />
+    </ReactFlowProvider>
   );
 }
