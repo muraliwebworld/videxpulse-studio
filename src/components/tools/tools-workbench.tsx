@@ -36,6 +36,7 @@ export function ToolsWorkbench({ initialRecords }: { initialRecords: RecordRow[]
   const router = useRouter();
   const [tab, setTab] = useState<Tab>("bill");
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   // Bill OCR state (pre-filled with INR ₹ -> 7 artifact example from Android app!)
   const [billText, setBillText] = useState(
@@ -72,11 +73,30 @@ export function ToolsWorkbench({ initialRecords }: { initialRecords: RecordRow[]
     mode: string;
   } | null>(null);
 
+  // Client-side resize so large phone photos stay fast and under body limits
   const handleImageUpload = (file: File | null) => {
     if (!file) return;
+    setError(null);
+    setVisionResult(null);
     const reader = new FileReader();
     reader.onload = () => {
-      if (typeof reader.result === "string") setImageDataUrl(reader.result);
+      if (typeof reader.result !== "string") return;
+      const img = new Image();
+      img.onload = () => {
+        const maxDim = 1280;
+        const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          setImageDataUrl(reader.result as string);
+          return;
+        }
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        setImageDataUrl(canvas.toDataURL("image/jpeg", 0.82));
+      };
+      img.src = reader.result;
     };
     reader.readAsDataURL(file);
   };
@@ -84,26 +104,46 @@ export function ToolsWorkbench({ initialRecords }: { initialRecords: RecordRow[]
   async function handleExtractBill() {
     if (!billText.trim()) return;
     setBusy(true);
+    setError(null);
     try {
       const res = await extractAndSaveBill(billText);
       setBillResult(res.parsed as unknown as Record<string, unknown>);
       router.refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Bill extraction failed.");
     } finally {
       setBusy(false);
     }
   }
 
   async function handleDeleteRecord(id: string) {
-    await deleteExtractedRecord(id);
-    router.refresh();
+    setError(null);
+    try {
+      await deleteExtractedRecord(id);
+      router.refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not delete record.");
+    }
   }
 
   async function handleVision() {
     if (!imageDataUrl) return;
     setBusy(true);
+    setError(null);
+    setVisionResult(null);
     try {
       const res = await runVisionTool({ imageDataUrl, prompt: visionPrompt });
-      setVisionResult(res as unknown as Record<string, unknown>);
+      if (res.mode === "error" || res.mode === "unconfigured") {
+        setError(res.result);
+      } else {
+        setVisionResult(res as unknown as Record<string, unknown>);
+      }
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Image analysis failed. Make sure AI_VISION_MODEL is a vision-capable model (e.g., llama3.2-vision or qwen2.5vl).",
+      );
     } finally {
       setBusy(false);
     }
@@ -112,9 +152,12 @@ export function ToolsWorkbench({ initialRecords }: { initialRecords: RecordRow[]
   async function handleSpam() {
     if (!spamText.trim()) return;
     setBusy(true);
+    setError(null);
     try {
       const res = await runSpamTool({ text: spamText, author: spamAuthor });
       setSpamResult(res);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Spam check failed.");
     } finally {
       setBusy(false);
     }
@@ -123,9 +166,12 @@ export function ToolsWorkbench({ initialRecords }: { initialRecords: RecordRow[]
   async function handleGrammar() {
     if (!grammarText.trim()) return;
     setBusy(true);
+    setError(null);
     try {
       const res = await runRewriteTool({ text: grammarText, goal: grammarGoal });
       setGrammarResult(res);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Grammar rewrite failed.");
     } finally {
       setBusy(false);
     }
@@ -160,6 +206,12 @@ export function ToolsWorkbench({ initialRecords }: { initialRecords: RecordRow[]
           );
         })}
       </div>
+
+      {error && (
+        <div className="rounded-xl border border-rose-500/40 bg-rose-950/30 px-4 py-3 text-xs text-rose-200 leading-relaxed">
+          {error}
+        </div>
+      )}
 
       {/* Tab 1: Bill OCR */}
       {tab === "bill" && (
@@ -266,6 +318,12 @@ export function ToolsWorkbench({ initialRecords }: { initialRecords: RecordRow[]
           <h2 className="text-sm font-semibold text-white">
             Identify Objects &amp; Extract Requested Fields from Images
           </h2>
+          <p className="text-xs text-slate-400">
+            Requires a <strong className="text-slate-200">vision-capable model</strong>.
+            If your default <code>AI_MODEL</code> is text-only (like <code>qwen2.5:3b</code>),
+            set <code>AI_VISION_MODEL=llama3.2-vision</code> or <code>qwen2.5vl</code> in Coolify.
+            Large photos are auto-resized before upload.
+          </p>
           <input
             type="file"
             accept="image/*"

@@ -66,49 +66,85 @@ Rules:
 export async function analyzeImageWithPrompt(params: {
   imageDataUrl: string;
   prompt: string;
-}): Promise<{ mode: "live" | "unconfigured"; result: string; objects?: string[]; provider?: string; model?: string }> {
-  const cfg = resolveAiConfig();
+}): Promise<{
+  mode: "live" | "unconfigured" | "error";
+  result: string;
+  objects?: string[];
+  provider?: string;
+  model?: string;
+}> {
+  const visionModel = process.env.AI_VISION_MODEL?.trim() || undefined;
+  const cfg = resolveAiConfig(visionModel ? { model: visionModel } : undefined);
   if (!cfg) {
     return {
       mode: "unconfigured",
       result:
-        "Configure a vision-capable AI provider (e.g., AI_PROVIDER=openrouter with AI_MODEL=google/gemini-2.0-flash-001, OpenAI gpt-4o-mini, or Ollama llama3.2-vision) to analyze images.",
+        "Configure a vision-capable AI provider (e.g., AI_VISION_MODEL=llama3.2-vision or qwen2.5vl on Ollama, OpenRouter google/gemini-2.0-flash-001, or OpenAI gpt-4o-mini) to analyze images.",
     };
   }
 
-  const res = await fetch(`${cfg.baseUrl}/chat/completions`, {
-    method: "POST",
-    headers: cfg.headers,
-    body: JSON.stringify({
+  let res: Response;
+  try {
+    res = await fetch(`${cfg.baseUrl}/chat/completions`, {
+      method: "POST",
+      headers: cfg.headers,
+      body: JSON.stringify({
+        model: cfg.model,
+        temperature: 0.2,
+        messages: [
+          {
+            role: "user",
+            content: [
+              {
+                type: "text",
+                text: `${params.prompt}\nReturn JSON with {"summary": string, "objects": string[], "extracted": object} when possible.`,
+              },
+              {
+                type: "image_url",
+                image_url: { url: params.imageDataUrl },
+              },
+            ],
+          },
+        ],
+      }),
+    });
+  } catch (err) {
+    return {
+      mode: "error",
+      provider: cfg.provider,
       model: cfg.model,
-      temperature: 0.2,
-      messages: [
-        {
-          role: "user",
-          content: [
-            {
-              type: "text",
-              text: `${params.prompt}\nReturn JSON with {"summary": string, "objects": string[], "extracted": object} when possible.`,
-            },
-            {
-              type: "image_url",
-              image_url: { url: params.imageDataUrl },
-            },
-          ],
-        },
-      ],
-    }),
-  });
+      result: `Could not reach vision provider "${cfg.provider}" (${cfg.model}): ${err instanceof Error ? err.message : "network error"}`,
+    };
+  }
 
   if (!res.ok) {
     const errText = await res.text();
-    throw new Error(`Vision request failed (${res.status}): ${errText}`);
+    const isTextOnlyModel =
+      /vision|image|multimodal|does not support/i.test(errText) ||
+      /^qwen2\.5:|llama3\.2$/i.test(cfg.model);
+    return {
+      mode: "error",
+      provider: cfg.provider,
+      model: cfg.model,
+      result: isTextOnlyModel
+        ? `Model "${cfg.model}" on ${cfg.provider} appears to be text-only and does not support image input. Pull a vision model (e.g. "ollama pull llama3.2-vision" or "ollama pull qwen2.5vl") and set AI_VISION_MODEL in Coolify.`
+        : `Vision request failed (${res.status}) on ${cfg.provider} (${cfg.model}): ${errText}`,
+    };
   }
 
   const json = (await res.json()) as {
     choices?: { message?: { content?: string } }[];
   };
   const text = json.choices?.[0]?.message?.content ?? "";
+  if (!text.trim()) {
+    return {
+      mode: "error",
+      provider: cfg.provider,
+      model: cfg.model,
+      result: `Model "${cfg.model}" returned an empty response. Make sure you are using a vision-capable model (e.g., AI_VISION_MODEL=llama3.2-vision or qwen2.5vl on Ollama).`,
+    };
+  }
+
   const parsed = tryParseJson(text);
 
   return {
