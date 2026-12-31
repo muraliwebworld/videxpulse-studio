@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -179,8 +179,8 @@ function wrapNodesIntoRows(nodes: Node[], cols = 3): Node[] {
   return nodes.map((node, idx) => ({
     ...node,
     position: {
-      x: 60 + (idx % cols) * 290,
-      y: 100 + Math.floor(idx / cols) * 190,
+      x: 40 + (idx % cols) * 275,
+      y: 60 + Math.floor(idx / cols) * 160,
     },
   }));
 }
@@ -193,6 +193,7 @@ function WorkflowCanvasInner({
 }: Props) {
   const router = useRouter();
   const { fitView } = useReactFlow();
+  const canvasWrapRef = useRef<HTMLDivElement | null>(null);
   const [name, setName] = useState(initialName);
   const [nodes, setNodes, onNodesChange] = useNodesState(
     wrapNodesIntoRows(toFlowNodes(initialGraph)),
@@ -238,14 +239,28 @@ function WorkflowCanvasInner({
     return () => clearInterval(timer);
   }, [aiLoading]);
 
-  // Refit viewport whenever inspector / AI-Pilot panels toggle so nodes never hide behind panels
+  // Refit viewport using ResizeObserver so opening/closing sidebars NEVER clips nodes or over-zooms
   useEffect(() => {
-    if (nodes.length === 0) return;
-    const t = setTimeout(() => {
-      fitView({ padding: 0.18, duration: 250 });
-    }, 80);
-    return () => clearTimeout(t);
-  }, [selectedNodeId, showAiPilot, nodes.length, fitView]);
+    const el = canvasWrapRef.current;
+    if (!el || nodes.length === 0) return;
+
+    const refit = () => {
+      requestAnimationFrame(() => {
+        fitView({ padding: 0.16, maxZoom: 0.85, duration: 220 });
+      });
+    };
+
+    const t = setTimeout(refit, 120);
+    const observer = new ResizeObserver(() => {
+      setTimeout(refit, 60);
+    });
+    observer.observe(el);
+
+    return () => {
+      clearTimeout(t);
+      observer.disconnect();
+    };
+  }, [nodes.length, selectedNodeId, showAiPilot, fitView]);
 
   const isEmpty = nodes.length === 0;
   const aiMode: "create" | "modify" = isEmpty ? "create" : "modify";
@@ -372,9 +387,16 @@ function WorkflowCanvasInner({
       if (res.ok) {
         setNodeDirty(false);
         setStatus({ kind: "ok", text: "Saved to PostgreSQL." });
+        router.refresh();
       } else {
         setStatus({ kind: "error", text: res.error });
       }
+    } catch (err) {
+      setPendingConfirm(null);
+      setStatus({
+        kind: "error",
+        text: err instanceof Error ? err.message : "Failed to save workflow.",
+      });
     } finally {
       setSaving(false);
     }
@@ -392,6 +414,12 @@ function WorkflowCanvasInner({
       setPendingConfirm(null);
       router.push("/workflows");
       router.refresh();
+    } catch (err) {
+      setPendingConfirm(null);
+      setStatus({
+        kind: "error",
+        text: err instanceof Error ? err.message : "Failed to delete workflow.",
+      });
     } finally {
       setDeleting(false);
     }
@@ -645,9 +673,12 @@ function WorkflowCanvasInner({
       </header>
 
       {/* Main Studio Area: Canvas | Node Inspector Sidebar | AI-Pilot Sidebar */}
-      <div className="flex-1 flex min-h-0">
-        {/* React Flow Canvas (MiniMap removed) */}
-        <div className="flex-1 relative">
+      <div className="flex-1 flex min-h-0 min-w-0 overflow-hidden">
+        {/* React Flow Canvas (min-w-0 prevents flex overflow behind sidebars) */}
+        <div
+          ref={canvasWrapRef}
+          className="flex-1 relative min-w-0 overflow-hidden"
+        >
           <ReactFlow
             nodes={nodes}
             edges={edges}
@@ -658,6 +689,9 @@ function WorkflowCanvasInner({
             onNodeClick={(_, node) => setSelectedNodeId(node.id)}
             onPaneClick={() => setSelectedNodeId(null)}
             fitView
+            fitViewOptions={{ padding: 0.16, maxZoom: 0.85 }}
+            minZoom={0.3}
+            maxZoom={1.5}
             className="bg-[#0a0d14]"
           >
             <Background color="#1e293b" gap={20} size={1.2} />
@@ -729,7 +763,7 @@ function WorkflowCanvasInner({
 
           {/* AI-Pilot Progress Bar Overlay */}
           {aiLoading && (
-            <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#0a0d14]/65 backdrop-blur-[2px]">
+            <div className="absolute inset-0 z-50 flex items-center justify-center bg-[#0a0d14]/70 backdrop-blur-[2px]">
               <div className="w-80 rounded-2xl border border-indigo-500/40 bg-[#111622] p-5 shadow-2xl space-y-3">
                 <div className="flex items-center justify-between text-xs font-medium">
                   <span className="inline-flex items-center gap-2 text-indigo-200">
@@ -738,7 +772,7 @@ function WorkflowCanvasInner({
                   </span>
                   <span className="text-cyan-300 font-mono">{aiProgress}%</span>
                 </div>
-                <div className="h-2 w-full rounded-full bg-[#0a0d14] overflow-hidden border border-[#222b3d]">
+                <div className="h-2.5 w-full rounded-full bg-[#0a0d14] overflow-hidden border border-[#222b3d]">
                   <div
                     className="h-full rounded-full bg-gradient-to-r from-indigo-500 via-cyan-400 to-emerald-400 transition-all duration-500 ease-out"
                     style={{ width: `${aiProgress}%` }}
@@ -1223,6 +1257,20 @@ function WorkflowCanvasInner({
             )}
 
             <div className="mt-auto space-y-2">
+              {aiLoading && (
+                <div className="space-y-1">
+                  <div className="flex justify-between text-[10px] text-cyan-300 font-mono">
+                    <span>{aiStage}</span>
+                    <span>{aiProgress}%</span>
+                  </div>
+                  <div className="h-1.5 w-full rounded-full bg-[#0a0d14] overflow-hidden border border-[#222b3d]">
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-indigo-500 via-cyan-400 to-emerald-400 transition-all duration-500 ease-out"
+                      style={{ width: `${aiProgress}%` }}
+                    />
+                  </div>
+                </div>
+              )}
               <textarea
                 rows={4}
                 value={aiPrompt}

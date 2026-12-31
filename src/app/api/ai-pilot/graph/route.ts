@@ -29,10 +29,10 @@ function autoLayoutLeftToRight<
   T extends { nodes: { position: { x: number; y: number } }[] },
 >(graph: T): T {
   const NODES_PER_ROW = 3;
-  const X_START = 60;
-  const Y_START = 100;
-  const X_GAP = 290;
-  const Y_GAP = 190;
+  const X_START = 40;
+  const Y_START = 60;
+  const X_GAP = 275;
+  const Y_GAP = 160;
 
   return {
     ...graph,
