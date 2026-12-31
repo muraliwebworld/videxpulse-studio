@@ -83,11 +83,13 @@ export async function analyzeImageWithPrompt(params: {
     };
   }
 
+  const timeoutMs = Number(process.env.AI_VISION_TIMEOUT_MS ?? 120_000);
   let res: Response;
   try {
     res = await fetch(`${cfg.baseUrl}/chat/completions`, {
       method: "POST",
       headers: cfg.headers,
+      signal: AbortSignal.timeout(timeoutMs),
       body: JSON.stringify({
         model: cfg.model,
         temperature: 0.2,

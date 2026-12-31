@@ -83,7 +83,7 @@ export function ToolsWorkbench({ initialRecords }: { initialRecords: RecordRow[]
       if (typeof reader.result !== "string") return;
       const img = new Image();
       img.onload = () => {
-        const maxDim = 1280;
+        const maxDim = 896;
         const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
         const canvas = document.createElement("canvas");
         canvas.width = Math.round(img.width * scale);
@@ -94,7 +94,7 @@ export function ToolsWorkbench({ initialRecords }: { initialRecords: RecordRow[]
           return;
         }
         ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        setImageDataUrl(canvas.toDataURL("image/jpeg", 0.82));
+        setImageDataUrl(canvas.toDataURL("image/jpeg", 0.78));
       };
       img.src = reader.result;
     };

@@ -140,9 +140,11 @@ export async function generateChatCompletion(params: {
     };
   }
 
+  const timeoutMs = Number(process.env.AI_TIMEOUT_MS ?? 90_000);
   const res = await fetch(`${cfg.baseUrl}/chat/completions`, {
     method: "POST",
     headers: cfg.headers,
+    signal: AbortSignal.timeout(timeoutMs),
     body: JSON.stringify({
       model: cfg.model,
       temperature: params.temperature ?? 0.4,
