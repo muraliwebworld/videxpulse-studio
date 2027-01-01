@@ -416,10 +416,11 @@ function WorkflowCanvasInner({
       }
     } catch (err) {
       setPendingConfirm(null);
-      setStatus({
-        kind: "error",
-        text: err instanceof Error ? err.message : "Failed to save workflow.",
-      });
+      const raw = err instanceof Error ? err.message : "Failed to save workflow.";
+      const message = raw.includes("was not found on the server")
+        ? "A new version was deployed — please refresh this page (Cmd+Shift+R) and click Save again."
+        : raw;
+      setStatus({ kind: "error", text: message });
     } finally {
       setSaving(false);
     }

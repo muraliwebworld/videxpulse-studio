@@ -56,11 +56,23 @@ function normalizeAiGraph(graph: WorkflowGraph, prompt: string): WorkflowGraph {
   const lowerPrompt = prompt.toLowerCase();
   const userAskedFirebase = /firebase|firestore/.test(lowerPrompt);
   const userAskedPostgres = /postgres|postgresql|database|\bdb\b|table/.test(lowerPrompt);
+  const userAskedWebhook = /webhook|http request|post http|http post|api request/.test(lowerPrompt);
 
   const nodes = graph.nodes.map((node) => {
     const label = node.data.label.toLowerCase();
     const provider = (node.data.provider ?? "").toLowerCase();
     const action = (node.data.action ?? "").toLowerCase();
+
+    if (node.type === "trigger" && userAskedWebhook && provider === "manual") {
+      return {
+        ...node,
+        data: {
+          ...node.data,
+          provider: "webhook",
+          action: "on_event",
+        },
+      };
+    }
 
     if (
       provider === "ocr_extract_bill" ||
@@ -74,6 +86,22 @@ function normalizeAiGraph(graph: WorkflowGraph, prompt: string): WorkflowGraph {
           ...node.data,
           provider: "videxpulse",
           action: "ocr_extract_bill",
+        },
+      };
+    }
+
+    if (
+      node.type !== "human_approval" &&
+      /\b(approve|approval|review)\b/.test(label) &&
+      !label.includes("publish")
+    ) {
+      return {
+        ...node,
+        type: "human_approval" as const,
+        data: {
+          ...node.data,
+          provider: "videxpulse",
+          action: "wait_for_approval",
         },
       };
     }
@@ -96,11 +124,12 @@ function normalizeAiGraph(graph: WorkflowGraph, prompt: string): WorkflowGraph {
         data: {
           ...node.data,
           provider: "postgresql",
-          action: label.includes("create") || label.includes("new table")
-            ? "create_table"
-            : userAskedPostgres
-              ? "save_record"
-              : "save_record",
+          action:
+            label.includes("create") || label.includes("new table")
+              ? "create_table"
+              : userAskedPostgres
+                ? "save_record"
+                : "save_record",
         },
       };
     }
