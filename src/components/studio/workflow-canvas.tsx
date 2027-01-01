@@ -173,6 +173,7 @@ const NODE_PALETTE: {
 type Props = {
   workflowId: string;
   initialName: string;
+  initialDescription?: string;
   initialGraph: WorkflowGraph;
   isDemo: boolean;
 };
@@ -197,6 +198,7 @@ function wrapNodesIntoRows(nodes: Node[], cols = 3): Node[] {
 function WorkflowCanvasInner({
   workflowId,
   initialName,
+  initialDescription = "",
   initialGraph,
   isDemo,
 }: Props) {
@@ -229,7 +231,9 @@ function WorkflowCanvasInner({
   const [aiProgress, setAiProgress] = useState(0);
   const [aiElapsed, setAiElapsed] = useState(0);
   const [aiStage, setAiStage] = useState("Thinking...");
-  const [aiSummary, setAiSummary] = useState<string | null>(null);
+  const [aiSummary, setAiSummary] = useState<string | null>(
+    initialDescription.trim() || null,
+  );
   const [aiError, setAiError] = useState<string | null>(null);
 
   // Realistic elapsed-time progress bar (CPU Ollama models often take 30-75s)
@@ -405,7 +409,12 @@ function WorkflowCanvasInner({
 
     setSaving(true);
     try {
-      const res = await saveWorkflowGraph({ id: workflowId, name, graph });
+      const res = await saveWorkflowGraph({
+        id: workflowId,
+        name,
+        description: aiSummary ?? undefined,
+        graph,
+      });
       setPendingConfirm(null);
       if (res.ok) {
         setNodeDirty(false);

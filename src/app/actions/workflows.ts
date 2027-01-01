@@ -79,6 +79,7 @@ export async function createWorkflow(input?: {
 export async function saveWorkflowGraph(params: {
   id: string;
   name?: string;
+  description?: string;
   graph: WorkflowGraph;
 }): Promise<{ ok: true; updatedAt: string } | { ok: false; error: string }> {
   try {
@@ -101,6 +102,7 @@ export async function saveWorkflowGraph(params: {
       .update(workflows)
       .set({
         ...(params.name?.trim() ? { name: params.name.trim() } : {}),
+        ...(params.description !== undefined ? { description: params.description.trim() } : {}),
         graphJson: cleanGraph,
         triggerProvider: triggerNode?.data.provider ?? null,
         triggerEvent: triggerNode?.data.action ?? null,

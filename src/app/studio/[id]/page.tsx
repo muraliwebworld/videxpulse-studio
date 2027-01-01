@@ -16,6 +16,7 @@ export default async function StudioPage({
       <WorkflowCanvas
         workflowId="demo"
         initialName="Client Email Digest (Starter)"
+        initialDescription="Summarizes unread client emails using your Personal Twin tone, pauses for your approval, and sends the approved reply."
         initialGraph={STARTER_WORKFLOW_GRAPH}
         isDemo={true}
       />
@@ -36,6 +37,7 @@ export default async function StudioPage({
     <WorkflowCanvas
       workflowId={workflow.id}
       initialName={workflow.name}
+      initialDescription={workflow.description}
       initialGraph={workflow.graphJson}
       isDemo={false}
     />
