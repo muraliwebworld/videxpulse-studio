@@ -12,6 +12,7 @@ import { fetchPersonalContext } from "@/db/queries/memory";
 import { embedText, distillEditPreference } from "@/lib/ai/memory";
 import { WorkflowGraphSchema } from "@/lib/workflow/schema";
 import { topologicalSort } from "@/lib/workflow/validate-graph";
+import { evaluateEdgeCondition } from "@/lib/workflow/conditions";
 import { executeAiAgentNode } from "@/lib/runner/handlers/ai-agent";
 import { executeAppActionNode } from "@/lib/runner/handlers/app-action";
 import { executeCustomCodeNode } from "@/lib/runner/handlers/custom-code";
@@ -106,10 +107,17 @@ export const runWorkflow = inngest.createFunction(
     // 3. Topological sort (DAG guard)
     const orderedNodes = topologicalSort(workflow.graph);
 
-    // 4. Track per-node outputs
+    // 4. Track per-node outputs & skipped nodes for conditional branching / fan-out
     const nodeOutputs: Record<string, Record<string, unknown>> = {
       trigger: triggerPayload,
     };
+    const skippedNodes = new Set<string>();
+    const incomingByTarget = new Map<string, typeof workflow.graph.edges>();
+    for (const edge of workflow.graph.edges) {
+      const list = incomingByTarget.get(edge.target) ?? [];
+      list.push(edge);
+      incomingByTarget.set(edge.target, list);
+    }
     let totalTokens = 0;
 
     try {
@@ -132,6 +140,34 @@ export const runWorkflow = inngest.createFunction(
           });
           nodeOutputs[node.id] = triggerPayload;
           continue;
+        }
+
+        // Evaluate conditional incoming edges (branching & parallel fan-out guard)
+        const incoming = incomingByTarget.get(node.id) ?? [];
+        if (incoming.length > 0) {
+          const anyEdgeActive = incoming.some((edge) => {
+            if (skippedNodes.has(edge.source)) return false;
+            return evaluateEdgeCondition(edge.condition, nodeOutputs[edge.source]);
+          });
+
+          if (!anyEdgeActive) {
+            skippedNodes.add(node.id);
+            await step.run(`skip-${node.id}`, async () => {
+              await db
+                .insert(workflowStepLogs)
+                .values({
+                  runId,
+                  userId,
+                  nodeId: node.id,
+                  nodeType: node.type,
+                  status: "skipped",
+                  outputJson: { reason: "No incoming conditional edge matched." },
+                  durationMs: 0,
+                })
+                .onConflictDoNothing();
+            });
+            continue;
+          }
         }
 
         // --- Human Approval (Durable Pause via waitForEvent) ---

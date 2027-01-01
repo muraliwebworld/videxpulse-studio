@@ -29,6 +29,7 @@ import {
   PlugZap,
   Plus,
   Save,
+  Share2,
   ShieldCheck,
   Sparkles,
   Trash2,
@@ -41,6 +42,7 @@ import {
   deleteWorkflow,
   saveWorkflowGraph,
 } from "@/app/actions/workflows";
+import { enableWorkflowSharing } from "@/app/actions/share";
 import { triggerWorkflowRun } from "@/app/actions/runs";
 import type { WorkflowGraph, WorkflowNodeType } from "@/lib/workflow/schema";
 import {
@@ -79,6 +81,8 @@ function toFlowEdges(graph: WorkflowGraph): Edge[] {
     target: e.target,
     sourceHandle: e.sourceHandle,
     targetHandle: e.targetHandle,
+    label: e.label,
+    data: e.condition ? { condition: e.condition } : undefined,
     animated: true,
     style: { stroke: "#38bdf8", strokeWidth: 2 },
   }));
@@ -101,13 +105,18 @@ function toWorkflowGraph(nodes: Node[], edges: Edge[]): WorkflowGraph {
         },
       };
     }),
-    edges: edges.map((e) => ({
-      id: e.id,
-      source: e.source,
-      target: e.target,
-      ...(e.sourceHandle ? { sourceHandle: e.sourceHandle } : {}),
-      ...(e.targetHandle ? { targetHandle: e.targetHandle } : {}),
-    })),
+    edges: edges.map((e) => {
+      const cond = (e.data as { condition?: WorkflowGraph["edges"][number]["condition"] } | undefined)?.condition;
+      return {
+        id: e.id,
+        source: e.source,
+        target: e.target,
+        ...(e.sourceHandle ? { sourceHandle: e.sourceHandle } : {}),
+        ...(e.targetHandle ? { targetHandle: e.targetHandle } : {}),
+        ...(typeof e.label === "string" && e.label ? { label: e.label } : {}),
+        ...(cond ? { condition: cond } : {}),
+      };
+    }),
   };
 }
 
@@ -207,6 +216,8 @@ function WorkflowCanvasInner({
   const [deleting, setDeleting] = useState(false);
   const [creatingNew, setCreatingNew] = useState(false);
   const [running, setRunning] = useState(false);
+  const [sharing, setSharing] = useState(false);
+  const [generatingCode, setGeneratingCode] = useState(false);
   const [pendingConfirm, setPendingConfirm] = useState<PendingConfirm>(null);
 
   const [status, setStatus] = useState<{ kind: "ok" | "error"; text: string } | null>(
@@ -549,6 +560,58 @@ function WorkflowCanvasInner({
     }
   };
 
+  const handleShare = async () => {
+    if (isDemo) {
+      setStatus({ kind: "error", text: "Sign in and save this workflow to generate a Fork & Adapt link." });
+      return;
+    }
+    setSharing(true);
+    setStatus(null);
+    try {
+      const res = await enableWorkflowSharing(workflowId);
+      if (!res.ok) {
+        setStatus({ kind: "error", text: res.error });
+        return;
+      }
+      const shareUrl = `${window.location.origin}/fork/${res.slug}`;
+      try {
+        await navigator.clipboard.writeText(shareUrl);
+        setStatus({ kind: "ok", text: `Fork & Adapt link copied: /fork/${res.slug}` });
+      } catch {
+        setStatus({ kind: "ok", text: `Share URL ready: ${shareUrl}` });
+      }
+    } finally {
+      setSharing(false);
+    }
+  };
+
+  const handleGenerateCode = async () => {
+    if (!selectedData) return;
+    const intent = typeof selectedData.config.intent === "string" ? selectedData.config.intent.trim() : "";
+    if (intent.length < 5) {
+      setStatus({ kind: "error", text: "Describe what the TypeScript function should do first." });
+      return;
+    }
+    setGeneratingCode(true);
+    setStatus(null);
+    try {
+      const res = await fetch("/api/code-node/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ intent }),
+      });
+      const data = (await res.json()) as { code?: string; error?: string };
+      if (!res.ok || !data.code) {
+        setStatus({ kind: "error", text: data.error ?? "Could not generate code." });
+        return;
+      }
+      updateSelectedConfig("code", data.code);
+      setStatus({ kind: "ok", text: "TypeScript function generated. Review & click Save Node Changes." });
+    } finally {
+      setGeneratingCode(false);
+    }
+  };
+
   const handleExportJson = () => {
     const graph = sanitizeGraph(toWorkflowGraph(nodes, edges));
     const blob = new Blob([JSON.stringify(graph, null, 2)], {
@@ -651,6 +714,18 @@ function WorkflowCanvasInner({
             <Play className="h-3.5 w-3.5" />
             {running ? "Running..." : "Run"}
           </button>
+
+          {!isDemo && (
+            <button
+              type="button"
+              onClick={handleShare}
+              disabled={sharing}
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-cyan-300 bg-[#0a0d14] hover:bg-cyan-500/15 border border-cyan-500/30 px-2.5 py-1.5 rounded-md transition"
+              title="Copy Fork & Adapt share link"
+            >
+              <Share2 className="h-3.5 w-3.5" />
+            </button>
+          )}
 
           <button
             type="button"
@@ -1168,6 +1243,55 @@ function WorkflowCanvasInner({
                             className="w-full rounded-md border border-[#222b3d] bg-[#0a0d14] px-2 py-1.5 text-[11px] text-white focus:outline-none focus:border-indigo-400"
                           />
                         </div>
+                      </div>
+                    </div>
+                  );
+                }
+
+                if (selectedData.nodeType === "custom_code") {
+                  return (
+                    <div className="space-y-2.5 pt-2 border-t border-[#222b3d]">
+                      <div className="text-[11px] font-semibold uppercase tracking-wide text-emerald-300">
+                        Custom Code (E2B Sandbox)
+                      </div>
+                      <div>
+                        <div className="flex items-center justify-between mb-1">
+                          <label className="text-[11px] text-slate-400">
+                            What should this code do?
+                          </label>
+                          <HelpTip text="Describe a transformation in plain English (e.g., filter non-invoice emails and convert USD to INR). Runs safely in an isolated E2B microVM." />
+                        </div>
+                        <textarea
+                          rows={2}
+                          value={typeof cfg.intent === "string" ? cfg.intent : ""}
+                          onChange={(e) => updateSelectedConfig("intent", e.target.value)}
+                          placeholder="e.g., Convert amount to INR and filter out zero totals"
+                          className="w-full rounded-md border border-[#222b3d] bg-[#0a0d14] p-2 text-[11px] text-white focus:outline-none focus:border-emerald-400"
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        disabled={generatingCode}
+                        onClick={handleGenerateCode}
+                        className="w-full inline-flex items-center justify-center gap-1.5 text-[11px] font-medium bg-emerald-600/80 hover:bg-emerald-500 disabled:opacity-60 text-white py-1.5 rounded-md transition"
+                      >
+                        <Code2 className="h-3.5 w-3.5" />
+                        {generatingCode ? "Generating..." : "Generate TypeScript"}
+                      </button>
+                      <div>
+                        <div className="flex items-center justify-between mb-1">
+                          <label className="text-[11px] text-slate-400">
+                            TypeScript Code
+                          </label>
+                          <HelpTip text="Must export a transform(input) function. Executed only inside an isolated E2B microVM when E2B_API_KEY is set." />
+                        </div>
+                        <textarea
+                          rows={5}
+                          value={typeof cfg.code === "string" ? cfg.code : ""}
+                          onChange={(e) => updateSelectedConfig("code", e.target.value)}
+                          placeholder="export function transform(input) { return input; }"
+                          className="w-full rounded-md border border-[#222b3d] bg-[#0a0d14] p-2 text-[10px] font-mono text-emerald-200 focus:outline-none focus:border-emerald-400"
+                        />
                       </div>
                     </div>
                   );

@@ -8,6 +8,23 @@ export const WorkflowNodeTypeSchema = z.enum([
   "human_approval",
 ]);
 
+export const EdgeConditionOperatorSchema = z.enum([
+  "equals",
+  "not_equals",
+  "contains",
+  "gt",
+  "lt",
+  "exists",
+  "is_true",
+  "is_false",
+]);
+
+export const EdgeConditionSchema = z.object({
+  field: z.string().min(1),
+  operator: EdgeConditionOperatorSchema,
+  value: z.string().optional(),
+});
+
 export const WorkflowNodeSchema = z.object({
   id: z.string().min(1),
   type: WorkflowNodeTypeSchema,
@@ -30,6 +47,8 @@ export const WorkflowEdgeSchema = z.object({
   target: z.string().min(1),
   sourceHandle: z.string().optional(),
   targetHandle: z.string().optional(),
+  label: z.string().optional(),
+  condition: EdgeConditionSchema.optional(),
 });
 
 export const WorkflowGraphSchema = z.object({
@@ -38,6 +57,8 @@ export const WorkflowGraphSchema = z.object({
 });
 
 export type WorkflowNodeType = z.infer<typeof WorkflowNodeTypeSchema>;
+export type EdgeConditionOperator = z.infer<typeof EdgeConditionOperatorSchema>;
+export type EdgeCondition = z.infer<typeof EdgeConditionSchema>;
 export type WorkflowNode = z.infer<typeof WorkflowNodeSchema>;
 export type WorkflowEdge = z.infer<typeof WorkflowEdgeSchema>;
 export type WorkflowGraph = z.infer<typeof WorkflowGraphSchema>;

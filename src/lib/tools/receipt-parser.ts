@@ -256,7 +256,19 @@ function isMetadataOrAccountLine(line: string, prevLine = ""): boolean {
 function extractAmount(rawText: string): number {
   const indian = isIndianContext(rawText);
   const lines = rawText.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-  const usefulLines = lines.filter((line, i) => !isMetadataOrAccountLine(line, lines[i - 1] ?? ""));
+  const filteredLines = lines.filter(
+    (line, i) => !isMetadataOrAccountLine(line, lines[i - 1] ?? ""),
+  );
+  // If single-line OCR text got completely filtered (e.g. contains "UPI transaction ID ..."),
+  // strip only the bank/UPI tail instead of discarding the entire payment text.
+  const usefulLines =
+    filteredLines.length > 0
+      ? filteredLines
+      : [
+          rawText
+            .replace(/(?:state bank of india|hdfc|icici|axis|kotak|sbi)\s+\d{3,6}/gi, " ")
+            .replace(/(?:upi|txn|transaction|ref|utr)\s*(?:transaction\s*)?(?:id|no)?[:\s]*\d+/gi, " "),
+        ];
 
   const sevenCount = usefulLines.reduce(
     (acc, line) =>
