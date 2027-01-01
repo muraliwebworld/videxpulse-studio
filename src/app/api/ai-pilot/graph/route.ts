@@ -11,7 +11,7 @@ import { buildAiPilotSystemPrompt } from "@/lib/ai-pilot/prompts";
 import { sanitizeGraph, topologicalSort } from "@/lib/workflow/validate-graph";
 import type { WorkflowGraph } from "@/lib/workflow/schema";
 
-export const maxDuration = 120;
+export const maxDuration = 240;
 
 function extractJsonObject(raw: string): unknown {
   const trimmed = raw.trim();
